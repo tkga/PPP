@@ -424,6 +424,7 @@ export default function App() {
   }
   function quickComplete(order) {
     const price = Number(order.price) || 0;
+    // วันที่รับเงิน = วันที่กดจ่ายจริง (ไม่ใช่วันที่สร้างออเดอร์)
     saveOrder({ ...order, paymentStatus: "paid", paidAmount: price, paidDate: new Date().toISOString() }, false);
   }
   function quickUseHire(order, delta) {
