@@ -98,8 +98,11 @@ export function findStockByProductCode(data, codeInput) {
   return results;
 }
 
+// วันที่ของ "วันนี้" ตามเวลาท้องถิ่น (ไม่ใช่ UTC) — ถ้าใช้ toISOString() ตรงๆ เวลาเปิดเว็บตี 1 ถึงตี 7 ของไทย
+// ระบบจะนับวันเก่าให้ ทำให้ยอด "วันนี้" ผิดวัน
 export function todayStr() {
-  return new Date().toISOString().slice(0, 10);
+  const d = new Date();
+  return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
 }
 
 export function fmtMoney(n) {
@@ -377,7 +380,7 @@ export function variantEmoji(data, key) {
   return v ? v.emoji : "";
 }
 
-// เช็คว่าประเภทนี้ถูกใช้อยู่ในออเดอร์ (ที่ไม่ถูกยกเลิก) หรือรายการสต๊อกอยู่หรือไม่ — ใช้กันการลบประเภทที่ยังมีของอยู่
+// เช็คว่าประเภทนี้ถูกใช้ยู่ในออเดอร์ (ที่ไม่ถูกยกเลิก) หรือรายการสต๊อกอยู่หรือไม่ — ใช้กันการลบประเภทที่ยังมีของอยู่
 export function isVariantInUse(data, key) {
   const inOrders = (data.orders || []).some(o => !o.cancelled && (o.pokemonVariants || []).includes(key));
   if (inOrders) return true;
