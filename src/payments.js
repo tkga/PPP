@@ -1,14 +1,13 @@
-// เก็บ "รายการรับเงินแต่ละครั้ง" แยกจากวันที่สร้างออเดอร์
-// ตัวอย่าง: ซื้อ 12 ก.ย. ราคา 1,000 จ่าย 200 วันที่ 12 ก.ย.
-//   แล้วมาจ่ายส่วนที่เหลือ 800 วันที่ 5 ต.ค.
-//   -> รายรับเดือน ก.ย. = 200 และ รายรับเดือน ต.ค. = 800 (ไม่กระจายไป ก.ย.)
+// รายการรับเงินแต่ละครั้ง (แยกจากวันที่สร้างออเดอร์)
+// ซื้อ 12 ก.ย. ราคา 1,000 จ่าย 200 วันที่ 12 ก.ย. แล้วมาจ่ายที่เหลือ 800 วันที่ 5 ต.ค.
+// -> รายรับเดือน ก.ย. = 200 / รายรับเดือน ต.ค. = 800
 
 export function todayISO() {
   const d = new Date();
   return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
 }
 
-export function uid(prefix = "pay") {
+export function payUid(prefix = "pay") {
   return prefix + "-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 8);
 }
 
@@ -31,7 +30,7 @@ export function paymentsOf(order) {
   if (!order) return [];
   if (Array.isArray(order.payments) && order.payments.length > 0) {
     return order.payments
-      .map(p => ({ id: p.id || uid(), date: (p.date || "").slice(0, 10), amount: Number(p.amount) || 0, note: p.note || "" }))
+      .map(p => ({ id: p.id || payUid(), date: (p.date || "").slice(0, 10), amount: Number(p.amount) || 0, note: p.note || "" }))
       .filter(p => p.amount > 0);
   }
   const amt = paidAmountOf(order);
@@ -62,7 +61,7 @@ export function reconcilePayments(oldOrder, newOrder) {
       let date = today;
       if (!oldOrder) date = (newOrder.paidDate || "").slice(0, 10) || today;
       else if (newOrder.paidDate && newOrder.paidDate !== oldOrder.paidDate) date = newOrder.paidDate.slice(0, 10);
-      payments = [...base, { id: uid(), date, amount: delta, note: "" }];
+      payments = [...base, { id: payUid(), date, amount: delta, note: "" }];
     }
   } else if (delta < -0.009) {
     let need = -delta;
