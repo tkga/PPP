@@ -8,11 +8,11 @@ import { allIncomeEntries, allExpenseEntries, paidAmountOf } from "../payments.j
 import EmptyState from "./EmptyState.jsx";
 import SubHeader from "./SubHeader.jsx";
 
-const PIE_COLORS = ["#ffc93c", "#6d8bff", "#35d39a", "#ff5c7a", "#a78bfa"];
-const THAI_MONTHS = ["ม.ค.", "ก.พ.", "มี.ค.", "เม.ย.", "พ.ค.", "มิ.ย.", "ก.ค.", "ส.ค.", "ก.ย.", "ต.ค.", "พ.ย.", "ธ.ค."];
-const TOOLTIP_STYLE = {
-  background: "rgba(20,23,38,0.96)", border: "1px solid rgba(255,255,255,0.14)",
-  borderRadius: 14, fontSize: 12, boxShadow: "0 14px 34px rgba(0,0,0,0.6)",
+const PIE_COLORS = ["#ffc93c", "#5b8cff", "#2fd39a", "#ff5c7a", "#a78bfa"];
+const THAI_MONTHS = ["มกราคม", "กุมภาพันธ์", "มีนาคม", "เมษายน", "พฤษภาคม", "มิถุนายน", "กรกฎาคม", "สิงหาคม", "กันยายน", "ตุลาคม", "พฤศจิกายน", "ธันวาคม"];
+const TOOLTIP = {
+  background: "rgba(18,24,41,0.97)", border: "1px solid rgba(255,255,255,0.1)",
+  borderRadius: 12, fontSize: 12, boxShadow: "0 12px 30px rgba(0,0,0,.5)",
 };
 
 function aggregate(data, len) {
@@ -28,12 +28,12 @@ function aggregate(data, len) {
   return Object.values(map).sort((a, b) => a.key.localeCompare(b.key)).map(r => ({
     ...r,
     profit: r.income - r.expense,
-    label: len === 7 ? THAI_MONTHS[Number(r.key.slice(5, 7)) - 1] + "/" + r.key.slice(2, 4) : r.key,
+    label: len === 7 ? THAI_MONTHS[Number(r.key.slice(5, 7)) - 1] : "ปี " + r.key,
     fullLabel: len === 7 ? THAI_MONTHS[Number(r.key.slice(5, 7)) - 1] + " " + r.key.slice(0, 4) : "ปี " + r.key,
   }));
 }
 
-export default function ReportsTab({ data, custName, accName, back }) {
+export default function ReportsTab({ data, custName, accName, back, hideTitle, monthKey }) {
   const [view, setView] = useState("month");
 
   const monthly = useMemo(() => aggregate(data, 7), [data]);
@@ -62,7 +62,7 @@ export default function ReportsTab({ data, custName, accName, back }) {
     data.orders.filter(o => !o.cancelled && paidAmountOf(o) > 0).forEach(o => {
       map[o.customerId] = (map[o.customerId] || 0) + paidAmountOf(o);
     });
-    return Object.entries(map).map(([id, amount]) => ({ name: custName(id), amount })).sort((a, b) => b.amount - a.amount).slice(0, 5);
+    return Object.entries(map).map(([id, amount]) => ({ name: custName(id), amount })).sort((a, b) => b.amount - a.amount).slice(0, 8);
   }, [data]);
 
   const isMonth = view === "month";
@@ -75,149 +75,186 @@ export default function ReportsTab({ data, custName, accName, back }) {
   const totalIncome = rows.reduce((s, r) => s + r.income, 0);
   const totalExpense = rows.reduce((s, r) => s + r.expense, 0);
   const totalSales = rows.reduce((s, r) => s + r.sales, 0);
+  const selected = rows.find(r => r.key === monthKey) || null;
 
   return (
     <div>
-      <SubHeader title="รายงาน" back={back} />
+      {!hideTitle && <SubHeader title="รายงาน" back={back} />}
 
-      {/* สลับมุมมอง */}
-      <div className="pgs-seg">
+      <div className="dk-seg" style={{ marginBottom: 16 }}>
         {[{ k: "month", l: "รายเดือน" }, { k: "year", l: "รายปี" }].map(t => (
           <button key={t.k} className={view === t.k ? "on" : ""} onClick={() => setView(t.k)}>{t.l}</button>
         ))}
       </div>
 
-      {/* KPI */}
-      <div className="pgs-kpis">
-        {[
-          { k: "รายรับที่ได้รับจริง", v: money(totalIncome), c: "var(--green)" },
-          { k: "รายจ่ายสะสม", v: money(totalExpense), c: "var(--red)" },
-          { k: "กำไรรวม", v: money(totalIncome - totalExpense), c: totalIncome - totalExpense >= 0 ? "var(--green)" : "var(--red)" },
-          { k: "ยอดขายรวม", v: money(totalSales), c: "var(--yellow)" },
-        ].map(x => (
-          <div key={x.k} className="pgs-kpi">
-            <div className="pgs-kpi-k">{x.k}</div>
-            <div className="pgs-kpi-v" style={{ color: x.c }}>{x.v}</div>
-          </div>
-        ))}
-      </div>
-
-      {/* กราฟ */}
-      <div className="pgs-sectiontitle">{isMonth ? "รายรับ-รายจ่าย 12 เดือนล่าสุด" : "รายรับ-รายจ่ายรายปี"}</div>
-      <div className="pgs-card" style={{ height: 215, padding: 10, marginBottom: 12 }}>
-        {chartData.length === 0 ? <EmptyState text="ยังไม่มีข้อมูล" /> : (
-          <ResponsiveContainer width="100%" height="100%">
-            <BarChart data={chartData} margin={{ top: 8, right: 6, left: 0, bottom: 0 }}>
-              <defs>
-                <linearGradient id="gInc" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor="#7ff0c4" /><stop offset="100%" stopColor="#1fc98c" />
-                </linearGradient>
-                <linearGradient id="gExp" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor="#ff9db0" /><stop offset="100%" stopColor="#ff4d6d" />
-                </linearGradient>
-              </defs>
-              <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.07)" vertical={false} />
-              <XAxis dataKey="label" tick={{ fill: "#9499b8", fontSize: 10 }} axisLine={false} tickLine={false} />
-              <YAxis tick={{ fill: "#9499b8", fontSize: 10 }} axisLine={false} tickLine={false} width={50} />
-              <Tooltip contentStyle={TOOLTIP_STYLE} cursor={{ fill: "rgba(255,255,255,0.05)" }} formatter={(v) => "฿" + fmtMoney(v)} />
-              <Bar dataKey="income" fill="url(#gInc)" radius={[6, 6, 0, 0]} name="รายรับ" maxBarSize={20} />
-              <Bar dataKey="expense" fill="url(#gExp)" radius={[6, 6, 0, 0]} name="รายจ่าย" maxBarSize={20} />
-            </BarChart>
-          </ResponsiveContainer>
-        )}
-      </div>
-
-      {/* จุดสังเกต + โดนัท */}
-      <div className="pgs-2col" style={{ marginBottom: 12 }}>
-        <div className="pgs-card" style={{ padding: 13, borderColor: "rgba(53,211,154,0.28)" }}>
-          <div className="pgs-kpi-k">ดีที่สุด</div>
-          <div style={{ fontSize: 12.5, fontWeight: 700, margin: "3px 0" }}>{best?.fullLabel || "-"}</div>
-          <div className="pgs-mono" style={{ fontSize: 16, fontWeight: 800, color: "var(--green)" }}>{money(best?.profit || 0)}</div>
+      <div className="dk-grid4" style={{ marginBottom: 16 }}>
+        <div className="dk-kpi">
+          <div className="dk-kpi-k">รายรับที่ได้รับจริง</div>
+          <div className="dk-kpi-v" style={{ color: "var(--green)" }}>{money(totalIncome)}</div>
         </div>
-        <div className="pgs-card" style={{ padding: 13, borderColor: "rgba(255,92,122,0.28)" }}>
-          <div className="pgs-kpi-k">แย่ที่สุด</div>
-          <div style={{ fontSize: 12.5, fontWeight: 700, margin: "3px 0" }}>{worst?.fullLabel || "-"}</div>
-          <div className="pgs-mono" style={{ fontSize: 16, fontWeight: 800, color: "var(--red)" }}>{money(worst?.profit || 0)}</div>
+        <div className="dk-kpi">
+          <div className="dk-kpi-k">รายจ่ายสะสม</div>
+          <div className="dk-kpi-v" style={{ color: "var(--red)" }}>{money(totalExpense)}</div>
+        </div>
+        <div className="dk-kpi">
+          <div className="dk-kpi-k">กำไรรวม</div>
+          <div className="dk-kpi-v" style={{ color: totalIncome - totalExpense >= 0 ? "var(--green)" : "var(--red)" }}>{money(totalIncome - totalExpense)}</div>
+        </div>
+        <div className="dk-kpi">
+          <div className="dk-kpi-k">ยอดขายรวม</div>
+          <div className="dk-kpi-v" style={{ color: "var(--yellow)" }}>{money(totalSales)}</div>
         </div>
       </div>
 
-      <div className="pgs-sectiontitle">รายได้แยกตามไอดี</div>
-      <div className="pgs-card" style={{ padding: 8, marginBottom: 12 }}>
-        {incomeByAccount.length === 0 ? <EmptyState text="ยังไม่มีข้อมูล" /> : (
-          <div style={{ height: 195 }}>
-            <ResponsiveContainer width="100%" height="100%">
-              <PieChart>
-                <Pie data={incomeByAccount} dataKey="value" nameKey="name" innerRadius={46} outerRadius={76} paddingAngle={3} stroke="rgba(0,0,0,0.3)" strokeWidth={2}>
-                  {incomeByAccount.map((_, i) => <Cell key={i} fill={PIE_COLORS[i % PIE_COLORS.length]} />)}
-                </Pie>
-                <Tooltip contentStyle={TOOLTIP_STYLE} formatter={(v) => "฿" + fmtMoney(v)} />
-              </PieChart>
-            </ResponsiveContainer>
-          </div>
-        )}
-      </div>
-
-      {/* ตาราง */}
-      <div className="pgs-sectiontitle">{isMonth ? "ยอดแยกรายเดือน" : "ยอดแยกรายปี"}</div>
-      <div className="pgs-table" style={{ marginBottom: 12, overflowX: "auto" }}>
-        <div style={{ minWidth: 360 }}>
-          <div className="pgs-tr pgs-th">
-            <span style={{ flex: 1 }}>{isMonth ? "เดือน" : "ปี"}</span>
-            <span style={{ width: 64, textAlign: "right" }}>ยอดขาย</span>
-            <span style={{ width: 64, textAlign: "right" }}>รายรับ</span>
-            <span style={{ width: 64, textAlign: "right" }}>รายจ่าย</span>
-            <span style={{ width: 70, textAlign: "right" }}>กำไร</span>
-            <span style={{ width: 32, textAlign: "right" }}>ออ.</span>
-          </div>
-          {rows.length === 0 ? <EmptyState text="ยังไม่มีข้อมูล" /> : rows.slice().reverse().map(r => (
-            <div key={r.key} className="pgs-tr">
-              <span style={{ flex: 1, fontWeight: 700 }}>{r.fullLabel}</span>
-              <span className="pgs-mono" style={{ width: 64, textAlign: "right", color: "var(--yellow)" }}>{fmtMoney(r.sales)}</span>
-              <span className="pgs-mono" style={{ width: 64, textAlign: "right", color: "var(--green)" }}>{fmtMoney(r.income)}</span>
-              <span className="pgs-mono" style={{ width: 64, textAlign: "right", color: "var(--red)" }}>{fmtMoney(r.expense)}</span>
-              <span className="pgs-mono" style={{ width: 70, textAlign: "right", fontWeight: 800, color: r.profit >= 0 ? "var(--green)" : "var(--red)" }}>{fmtMoney(r.profit)}</span>
-              <span className="pgs-mono" style={{ width: 32, textAlign: "right", color: "var(--muted)" }}>{r.orders}</span>
+      <div className="dk-grid2">
+        <div className="dk-panel">
+          <div className="dk-panel-h">
+            <div>
+              <div className="dk-panel-t">{isMonth ? "รายรับ-รายจ่าย 12 เดือนล่าสุด" : "รายรับ-รายจ่ายรายปี"}</div>
+              <div className="dk-panel-s">รายรับนับตามวันที่ได้รับเงินจริง</div>
             </div>
-          ))}
+          </div>
+          <div style={{ height: 250 }}>
+            {chartData.length === 0 ? <EmptyState text="ยังไม่มีข้อมูล" /> : (
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={chartData} margin={{ top: 6, right: 6, left: 0, bottom: 0 }}>
+                  <defs>
+                    <linearGradient id="rpInc" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0%" stopColor="#7ff0c4" /><stop offset="100%" stopColor="#2fd39a" />
+                    </linearGradient>
+                    <linearGradient id="rpExp" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0%" stopColor="#ff9db0" /><stop offset="100%" stopColor="#ff5c7a" />
+                    </linearGradient>
+                  </defs>
+                  <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,.06)" vertical={false} />
+                  <XAxis dataKey="label" tick={{ fill: "#8b93b0", fontSize: 10 }} axisLine={false} tickLine={false} />
+                  <YAxis tick={{ fill: "#8b93b0", fontSize: 10 }} axisLine={false} tickLine={false} width={54} />
+                  <Tooltip contentStyle={TOOLTIP} cursor={{ fill: "rgba(255,255,255,.05)" }} formatter={(v) => "฿" + fmtMoney(v)} />
+                  <Bar dataKey="income" fill="url(#rpInc)" radius={[5, 5, 0, 0]} name="รายรับ" maxBarSize={20} />
+                  <Bar dataKey="expense" fill="url(#rpExp)" radius={[5, 5, 0, 0]} name="รายจ่าย" maxBarSize={20} />
+                </BarChart>
+              </ResponsiveContainer>
+            )}
+          </div>
+        </div>
+
+        <div className="dk-panel">
+          <div className="dk-panel-h">
+            <div>
+              <div className="dk-panel-t">รายได้แยกตามไอดี</div>
+              <div className="dk-panel-s">แจกแจงรายรับตามไอดีต้นทาง</div>
+            </div>
+          </div>
+          {incomeByAccount.length === 0 ? <EmptyState text="ยังไม่มีข้อมูล" /> : (
+            <div style={{ height: 200 }}>
+              <ResponsiveContainer width="100%" height="100%">
+                <PieChart>
+                  <Pie data={incomeByAccount} dataKey="value" nameKey="name" innerRadius={48} outerRadius={78} paddingAngle={3} stroke="rgba(0,0,0,.3)" strokeWidth={2}>
+                    {incomeByAccount.map((_, i) => <Cell key={i} fill={PIE_COLORS[i % PIE_COLORS.length]} />)}
+                  </Pie>
+                  <Tooltip contentStyle={TOOLTIP} formatter={(v) => "฿" + fmtMoney(v)} />
+                </PieChart>
+              </ResponsiveContainer>
+            </div>
+          )}
+
+          {rows.length > 0 && (
+            <div style={{ marginTop: 14, display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
+              <div style={{ padding: 12, borderRadius: 13, border: "1px solid rgba(47,211,154,.28)", background: "rgba(47,211,154,.06)" }}>
+                <div className="dk-kpi-k">ดีที่สุด</div>
+                <div style={{ fontSize: 12.5, fontWeight: 700, margin: "3px 0" }}>{best?.fullLabel || "-"}</div>
+                <div className="pgs-mono" style={{ fontSize: 16, fontWeight: 800, color: "var(--green)" }}>{money(best?.profit || 0)}</div>
+              </div>
+              <div style={{ padding: 12, borderRadius: 13, border: "1px solid rgba(255,92,122,.28)", background: "rgba(255,92,122,.06)" }}>
+                <div className="dk-kpi-k">แย่ที่สุด</div>
+                <div style={{ fontSize: 12.5, fontWeight: 700, margin: "3px 0" }}>{worst?.fullLabel || "-"}</div>
+                <div className="pgs-mono" style={{ fontSize: 16, fontWeight: 800, color: "var(--red)" }}>{money(worst?.profit || 0)}</div>
+              </div>
+            </div>
+          )}
         </div>
       </div>
 
-      <div className="pgs-card" style={{ padding: 13, fontSize: 10.5, color: "var(--muted)", lineHeight: 1.8, marginBottom: 12 }}>
+      <div className="dk-panel" style={{ marginTop: 16 }}>
+        <div className="dk-panel-h">
+          <div>
+            <div className="dk-panel-t">{isMonth ? "ยอดแยกรายเดือน" : "ยอดแยกรายปี"}</div>
+            <div className="dk-panel-s">รายรับ = เงินที่ได้รับจริง · ยอดขาย = วันที่สร้างออเดอร์</div>
+          </div>
+        </div>
+        <div className="dk-tbl" style={{ overflowX: "auto" }}>
+          <div style={{ minWidth: 380 }}>
+            <div className="dk-tr dk-th">
+              <span style={{ flex: 1 }}>{isMonth ? "เดือน" : "ปี"}</span>
+              <span style={{ width: 70, textAlign: "right" }}>ยอดขาย</span>
+              <span style={{ width: 70, textAlign: "right" }}>รายรับ</span>
+              <span style={{ width: 70, textAlign: "right" }}>รายจ่าย</span>
+              <span style={{ width: 76, textAlign: "right" }}>กำไร</span>
+              <span style={{ width: 36, textAlign: "right" }}>ออ.</span>
+            </div>
+            {rows.length === 0 ? <EmptyState text="ยังไม่มีข้อมูล" /> : rows.slice().reverse().map(r => (
+              <div key={r.key} className="dk-tr" style={r.key === monthKey ? { background: "rgba(255,201,60,.07)" } : undefined}>
+                <span style={{ flex: 1, fontWeight: 700 }}>{r.fullLabel}</span>
+                <span className="pgs-mono" style={{ width: 70, textAlign: "right", color: "var(--yellow)" }}>{fmtMoney(r.sales)}</span>
+                <span className="pgs-mono" style={{ width: 70, textAlign: "right", color: "var(--green)" }}>{fmtMoney(r.income)}</span>
+                <span className="pgs-mono" style={{ width: 70, textAlign: "right", color: "var(--red)" }}>{fmtMoney(r.expense)}</span>
+                <span className="pgs-mono" style={{ width: 76, textAlign: "right", fontWeight: 800, color: r.profit >= 0 ? "var(--green)" : "var(--red)" }}>{fmtMoney(r.profit)}</span>
+                <span className="pgs-mono" style={{ width: 36, textAlign: "right", color: "var(--muted)" }}>{r.orders}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      <div className="dk-grid2" style={{ marginTop: 16 }}>
+        <div className="dk-panel">
+          <div className="dk-panel-h">
+            <div>
+              <div className="dk-panel-t">รายได้แยกตามประเภทบริการ</div>
+              <div className="dk-panel-s">สัดส่วนรายรับแต่ละแบบ</div>
+            </div>
+          </div>
+          {incomeByType.length === 0 ? <EmptyState text="ยังไม่มีข้อมูล" /> : (
+            <div className="dk-list">
+              {incomeByType.map((t, i) => (
+                <div key={t.name} className="dk-li">
+                  <span style={{ width: 9, height: 9, borderRadius: "50%", background: PIE_COLORS[i % PIE_COLORS.length] }} />
+                  <span style={{ flex: 1, fontSize: 12.5 }}>{t.name}</span>
+                  <span className="pgs-mono" style={{ fontSize: 12.5, fontWeight: 800 }}>{money(t.value)}</span>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
+        <div className="dk-panel">
+          <div className="dk-panel-h">
+            <div>
+              <div className="dk-panel-t">ลูกค้าใช้จ่ายสูงสุด</div>
+              <div className="dk-panel-s">8 อันดับแรก</div>
+            </div>
+          </div>
+          {topCustomers.length === 0 ? <EmptyState text="ยังไม่มีข้อมูล" /> : (
+            <div className="dk-list">
+              {topCustomers.map((c, i) => (
+                <div key={c.name} className="dk-li">
+                  <span className="dk-rank" style={{
+                    background: i === 0 ? "rgba(255,201,60,.18)" : "rgba(255,255,255,.06)",
+                    color: i === 0 ? "var(--yellow)" : "var(--muted)",
+                  }}>{i + 1}</span>
+                  <span style={{ flex: 1, fontSize: 12.5, fontWeight: 600 }}>{c.name}</span>
+                  <span className="pgs-mono" style={{ fontSize: 12.5, fontWeight: 800, color: "var(--green)" }}>{money(c.amount)}</span>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+
+      <div className="dk-panel" style={{ marginTop: 16, fontSize: 11, color: "var(--muted)", lineHeight: 1.9 }}>
         <b style={{ color: "var(--green)" }}>รายรับ</b> นับตาม <b style={{ color: "var(--text)" }}>วันที่ได้รับเงินจริง</b> — ลูกค้ามาจ่ายส่วนที่ค้างเดือนไหน เงินเข้าเดือนนั้น<br />
         <b style={{ color: "var(--yellow)" }}>ยอดขาย</b> นับตามวันที่สร้างออเดอร์ (ยังไม่รับเงินก็ขึ้นเดือนที่ขาย)<br />
         ยอดค้างชำระที่ยังไม่ได้รับ จะไม่ถูกนับเป็นรายรับ
-      </div>
-
-      <div className="pgs-sectiontitle">รายได้แยกตามประเภทบริการ</div>
-      <div className="pgs-card" style={{ padding: 13, marginBottom: 12 }}>
-        {incomeByType.map((t, i) => (
-          <div key={t.name} className="pgs-row" style={{ marginBottom: 9 }}>
-            <span style={{ fontSize: 12, display: "flex", alignItems: "center", gap: 8 }}>
-              <span style={{ width: 9, height: 9, borderRadius: "50%", background: PIE_COLORS[i % PIE_COLORS.length] }} />
-              {t.name}
-            </span>
-            <span className="pgs-mono" style={{ fontSize: 12.5, fontWeight: 800 }}>{money(t.value)}</span>
-          </div>
-        ))}
-        {incomeByType.length === 0 && <EmptyState text="ยังไม่มีข้อมูล" />}
-      </div>
-
-      <div className="pgs-sectiontitle">ลูกค้าใช้จ่ายสูงสุด</div>
-      <div className="pgs-card" style={{ padding: 13 }}>
-        {topCustomers.length === 0 ? <EmptyState text="ยังไม่มีข้อมูล" /> : topCustomers.map((c, i) => (
-          <div key={c.name} className="pgs-row" style={{ padding: "6px 0" }}>
-            <span style={{ fontSize: 12, display: "flex", alignItems: "center", gap: 9 }}>
-              <span style={{
-                width: 21, height: 21, borderRadius: 8, display: "grid", placeItems: "center",
-                fontSize: 10, fontWeight: 800,
-                background: i === 0 ? "rgba(255,201,60,0.18)" : "rgba(255,255,255,0.06)",
-                color: i === 0 ? "var(--yellow)" : "var(--muted)",
-              }}>{i + 1}</span>
-              {c.name}
-            </span>
-            <span className="pgs-mono" style={{ fontSize: 12.5, fontWeight: 800, color: "var(--green)" }}>{money(c.amount)}</span>
-          </div>
-        ))}
       </div>
     </div>
   );
