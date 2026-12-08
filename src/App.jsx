@@ -38,14 +38,82 @@ import TrashModal from "./components/TrashModal.jsx";
 import ReportsTab from "./components/ReportsTab.jsx";
 import SettingsTab from "./components/SettingsTab.jsx";
 
-// เลย์เอาต์จอกว้าง (คอม/แท็บเล็ต) — ให้ใช้งานง่ายขึ้น
-const DESKTOP_CSS = `
+// ---------- สไตล์เสริมความสวยงาม + เลย์เอาต์จอกว้าง ----------
+const BEAUTY_CSS = `
+.pgs-root {
+  background:
+    radial-gradient(900px 420px at 50% -8%, rgba(77,104,224,0.12), transparent 65%),
+    radial-gradient(600px 320px at 100% 0%, rgba(255,203,5,0.07), transparent 60%),
+    var(--bg) !important;
+}
+.pgs-root .pgs-card {
+  border-radius: 16px;
+  border: 1px solid rgba(255,255,255,0.07);
+  background: linear-gradient(180deg, rgba(255,255,255,0.04), rgba(255,255,255,0.012)), #1b1d2a;
+  box-shadow: 0 6px 18px rgba(0,0,0,0.28);
+  transition: transform .18s ease, box-shadow .18s ease, border-color .18s ease;
+}
+.pgs-root button.pgs-card:hover {
+  transform: translateY(-2px);
+  border-color: rgba(255,203,5,0.30) !important;
+  box-shadow: 0 12px 28px rgba(0,0,0,0.42);
+}
+.pgs-root .pgs-statcard {
+  border-radius: 14px;
+  border: 1px solid rgba(255,255,255,0.07);
+  background: linear-gradient(180deg, rgba(255,255,255,0.04), rgba(255,255,255,0.012)), #1b1d2a;
+  box-shadow: 0 4px 14px rgba(0,0,0,0.24);
+  transition: transform .18s ease, border-color .18s ease;
+}
+.pgs-root button.pgs-statcard:hover { transform: translateY(-2px); border-color: rgba(255,203,5,0.28); }
+.pgs-root .pgs-chip {
+  border-radius: 999px;
+  transition: transform .16s ease, box-shadow .16s ease, background .16s ease;
+  font-weight: 600;
+}
+.pgs-root .pgs-chip:active { transform: scale(.95); }
+.pgs-root .pgs-chip.active { box-shadow: 0 5px 16px rgba(255,203,5,0.30); }
+.pgs-root .pgs-btn { border-radius: 12px; font-weight: 700; }
+.pgs-root .pgs-sectiontitle { letter-spacing: .2px; }
+.pgs-mono { font-variant-numeric: tabular-nums; }
+.pgs-scroll { scrollbar-width: thin; scrollbar-color: rgba(255,255,255,0.14) transparent; }
+.pgs-scroll::-webkit-scrollbar { width: 6px; height: 6px; }
+.pgs-scroll::-webkit-scrollbar-track { background: transparent; }
+.pgs-scroll::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.14); border-radius: 99px; }
+.pgs-hero {
+  position: relative;
+  overflow: hidden;
+  border-radius: 20px !important;
+  border: 1px solid rgba(255,255,255,0.10);
+}
+.pgs-hero::after {
+  content: "";
+  position: absolute; left: -20%; right: -20%; bottom: -70%; height: 170px;
+  background: radial-gradient(closest-side, rgba(255,203,5,0.22), transparent 70%);
+  pointer-events: none;
+}
+.pgs-hero::before {
+  content: "";
+  position: absolute; inset: 0;
+  background: linear-gradient(120deg, rgba(255,255,255,0.07), transparent 45%);
+  pointer-events: none;
+}
+.pgs-bar-track { height: 6px; border-radius: 99px; background: rgba(255,255,255,0.08); overflow: hidden; }
+.pgs-bar-fill { height: 100%; border-radius: 99px; transition: width .5s cubic-bezier(.22,1,.36,1); }
+.pgs-anim-in { animation: pgs-in .38s cubic-bezier(.22,1,.36,1) both; }
+@keyframes pgs-in { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+.pgs-dash-sticky { position: sticky; top: 0; z-index: 5; }
+@media (prefers-reduced-motion: reduce) {
+  .pgs-anim-in { animation: none; }
+  .pgs-root * { transition: none !important; }
+}
 @media (min-width: 980px) {
   .pgs-root { max-width: 1180px !important; }
   .pgs-panel { max-width: 1180px !important; }
   .pgs-dash { display: grid !important; grid-template-columns: 1.05fr 0.95fr; gap: 22px; align-items: start; }
   .pgs-dash > div:nth-child(2) { border-left: 1px solid rgba(255,255,255,0.07); padding-left: 22px; }
   .pgs-cols { display: grid !important; grid-template-columns: 1fr 1fr; gap: 18px; align-items: start; }
+  .pgs-hero { padding: 22px !important; }
 }
 `;
 
@@ -135,7 +203,6 @@ export default function App() {
     const year = today.slice(0, 4);
 
     // รายรับ/รายจ่าย นับตาม "วันที่รับเงินจริง" ไม่ใช่วันที่สร้างออเดอร์
-    // (ลูกค้ามาจ่ายส่วนที่ค้างคนละเดือน -> เงินเข้าเดือนที่มาจ่าย)
     const incomeEntries = allIncomeEntries(data);
     const expenseEntries = allExpenseEntries(data);
 
@@ -357,7 +424,6 @@ export default function App() {
   }
   function quickComplete(order) {
     const price = Number(order.price) || 0;
-    // วันที่รับเงิน = วันที่กดจ่ายจริง (ไม่ใช่วันที่สร้างออเดอร์)
     saveOrder({ ...order, paymentStatus: "paid", paidAmount: price, paidDate: new Date().toISOString() }, false);
   }
   function quickUseHire(order, delta) {
@@ -708,6 +774,7 @@ export default function App() {
     return (
       <div className="pgs-root" style={{ alignItems: "center", justifyContent: "center" }}>
         <GlobalStyle />
+        <style>{BEAUTY_CSS}</style>
         <div className="pgs-ball" style={{ animation: "pgs-up 1s infinite alternate" }} />
       </div>
     );
@@ -736,7 +803,7 @@ export default function App() {
   return (
     <div className="pgs-root">
       <GlobalStyle />
-      <style>{DESKTOP_CSS}</style>
+      <style>{BEAUTY_CSS}</style>
       <Header data={data} onMore={() => setMoreOpen(true)} />
       <div className="pgs-scroll">
         {tab === "dashboard" && (
