@@ -17,6 +17,7 @@ import LockScreen from "./components/LockScreen.jsx";
 import Header from "./components/Header.jsx";
 import BottomNav from "./components/BottomNav.jsx";
 import MoreSheet from "./components/MoreSheet.jsx";
+import Sidebar, { TopBar } from "./components/Sidebar.jsx";
 import Dashboard from "./components/Dashboard.jsx";
 import OrdersTab from "./components/OrdersTab.jsx";
 import OrderModal from "./components/OrderModal.jsx";
@@ -38,84 +39,205 @@ import TrashModal from "./components/TrashModal.jsx";
 import ReportsTab from "./components/ReportsTab.jsx";
 import SettingsTab from "./components/SettingsTab.jsx";
 
-// ---------- สไตล์เสริมความสวยงาม + เลย์เอาต์จอกว้าง ----------
-const BEAUTY_CSS = `
-.pgs-root {
-  background:
-    radial-gradient(900px 420px at 50% -8%, rgba(77,104,224,0.12), transparent 65%),
-    radial-gradient(600px 320px at 100% 0%, rgba(255,203,5,0.07), transparent 60%),
-    var(--bg) !important;
+const TITLES = {
+  dashboard: "หน้าหลัก",
+  orders: "ออเดอร์",
+  customers: "ลูกค้า",
+  accounts: "ไอดีเกม",
+  finance: "การเงิน",
+  reports: "รายงาน",
+  settings: "ตั้งค่า",
+};
+
+// ---------- ธีม navy แบบเดสก์ท็อป ----------
+const NAVY_CSS = `
+:root{
+  --bg:#070b16;--bg-2:#0b1020;--card:#121829;--line:rgba(255,255,255,.07);
+  --text:#eef2fb;--muted:#8b93b0;--yellow:#ffc93c;--green:#2fd39a;--red:#ff5c7a;--blue:#5b8cff;
 }
-.pgs-root .pgs-card {
-  border-radius: 16px;
-  border: 1px solid rgba(255,255,255,0.07);
-  background: linear-gradient(180deg, rgba(255,255,255,0.04), rgba(255,255,255,0.012)), #1b1d2a;
-  box-shadow: 0 6px 18px rgba(0,0,0,0.28);
-  transition: transform .18s ease, box-shadow .18s ease, border-color .18s ease;
+html,body{background:#070b16;}
+.pgs-root{background:#070b16 !important;color:var(--text);max-width:none !important;}
+.pgs-root .pgs-panel{background:#070b16 !important;}
+
+/* ---------- sidebar ---------- */
+.pgs-side{
+  position:fixed;top:0;left:0;bottom:0;width:268px;z-index:60;
+  background:linear-gradient(180deg,#0b1020 0%,#080d1a 100%);
+  border-right:1px solid var(--line);
+  display:flex;flex-direction:column;padding:20px 16px 18px;
 }
-.pgs-root button.pgs-card:hover {
-  transform: translateY(-2px);
-  border-color: rgba(255,203,5,0.30) !important;
-  box-shadow: 0 12px 28px rgba(0,0,0,0.42);
+.pgs-side-brand{display:flex;align-items:center;gap:11px;padding:0 6px 18px;position:relative;}
+.pgs-side-logo{width:40px;height:40px;border-radius:12px;object-fit:cover;background:rgba(255,255,255,.06);}
+.pgs-side-logo-fallback{display:grid;place-items:center;font-size:20px;}
+.pgs-side-brand-txt{min-width:0;}
+.pgs-side-brand-name{font-size:14px;font-weight:700;letter-spacing:.2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.pgs-side-brand-sub{font-size:11px;color:var(--muted);margin-top:2px;}
+.pgs-side-close{display:none;position:absolute;right:0;top:4px;width:32px;height:32px;border-radius:9px;border:1px solid var(--line);background:rgba(255,255,255,.05);color:var(--text);cursor:pointer;}
+.pgs-side-nav{display:flex;flex-direction:column;gap:3px;}
+.pgs-side-item{
+  display:flex;align-items:center;gap:11px;width:100%;padding:10px 13px;
+  border:none;border-radius:11px;background:transparent;color:var(--muted);
+  font-size:13px;font-weight:600;font-family:inherit;cursor:pointer;text-align:left;
+  transition:background .16s ease,color .16s ease;
 }
-.pgs-root .pgs-statcard {
-  border-radius: 14px;
-  border: 1px solid rgba(255,255,255,0.07);
-  background: linear-gradient(180deg, rgba(255,255,255,0.04), rgba(255,255,255,0.012)), #1b1d2a;
-  box-shadow: 0 4px 14px rgba(0,0,0,0.24);
-  transition: transform .18s ease, border-color .18s ease;
+.pgs-side-item:hover{background:rgba(255,255,255,.055);color:var(--text);}
+.pgs-side-item.on{background:rgba(91,140,255,.15);color:#d3ddff;box-shadow:inset 3px 0 0 var(--blue);}
+.pgs-side-badge{
+  margin-left:auto;min-width:22px;height:20px;padding:0 6px;border-radius:99px;
+  background:rgba(255,92,122,.16);color:var(--red);font-size:10.5px;font-weight:800;
+  display:grid;place-items:center;
 }
-.pgs-root button.pgs-statcard:hover { transform: translateY(-2px); border-color: rgba(255,203,5,0.28); }
-.pgs-root .pgs-chip {
-  border-radius: 999px;
-  transition: transform .16s ease, box-shadow .16s ease, background .16s ease;
-  font-weight: 600;
+.pgs-side-sep{height:1px;background:var(--line);margin:14px 6px;}
+.pgs-side-foot{margin-top:auto;padding:13px 14px;border-radius:14px;background:rgba(255,255,255,.035);border:1px solid var(--line);}
+.pgs-side-foot-line{font-size:12px;font-weight:700;}
+.pgs-side-foot-sub{font-size:10.5px;color:var(--muted);margin-top:3px;}
+
+/* ---------- topbar ---------- */
+.pgs-top{
+  position:sticky;top:0;z-index:40;display:flex;align-items:center;justify-content:space-between;
+  gap:16px;padding:18px 26px;background:rgba(7,11,22,.88);
+  backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-bottom:1px solid var(--line);
 }
-.pgs-root .pgs-chip:active { transform: scale(.95); }
-.pgs-root .pgs-chip.active { box-shadow: 0 5px 16px rgba(255,203,5,0.30); }
-.pgs-root .pgs-btn { border-radius: 12px; font-weight: 700; }
-.pgs-root .pgs-sectiontitle { letter-spacing: .2px; }
-.pgs-mono { font-variant-numeric: tabular-nums; }
-.pgs-scroll { scrollbar-width: thin; scrollbar-color: rgba(255,255,255,0.14) transparent; }
-.pgs-scroll::-webkit-scrollbar { width: 6px; height: 6px; }
-.pgs-scroll::-webkit-scrollbar-track { background: transparent; }
-.pgs-scroll::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.14); border-radius: 99px; }
-.pgs-hero {
-  position: relative;
-  overflow: hidden;
-  border-radius: 20px !important;
-  border: 1px solid rgba(255,255,255,0.10);
+.pgs-top-left{display:flex;align-items:center;gap:12px;}
+.pgs-top-title{font-size:21px;font-weight:800;letter-spacing:-.3px;}
+.pgs-top-sub{font-size:11.5px;color:var(--muted);margin-top:2px;}
+.pgs-top-right{display:flex;align-items:center;gap:10px;}
+.pgs-top-menu{display:none;width:38px;height:38px;border-radius:11px;border:1px solid var(--line);background:rgba(255,255,255,.05);color:var(--text);cursor:pointer;place-items:center;}
+.pgs-top-btn{width:38px;height:38px;border-radius:11px;border:1px solid var(--line);background:rgba(255,255,255,.05);color:var(--text);cursor:pointer;display:grid;place-items:center;transition:background .16s ease;}
+.pgs-top-btn:hover{background:rgba(255,255,255,.11);}
+.pgs-top-avatar{width:38px;height:38px;border-radius:11px;object-fit:cover;background:rgba(255,255,255,.06);}
+.pgs-top-avatar.fb{display:grid;place-items:center;font-size:18px;}
+.pgs-month-nav{display:flex;align-items:center;gap:4px;background:rgba(255,255,255,.045);border:1px solid var(--line);border-radius:12px;padding:5px 5px 5px 10px;}
+.pgs-month-nav span{font-size:12.5px;font-weight:600;min-width:108px;text-align:center;}
+.pgs-month-nav button{width:28px;height:28px;border-radius:8px;border:none;background:rgba(255,255,255,.05);color:var(--text);cursor:pointer;display:grid;place-items:center;}
+.pgs-month-nav button:hover{background:rgba(255,255,255,.13);}
+
+/* ---------- เลย์เอาต์ ---------- */
+.pgs-desk{min-height:100vh;}
+.pgs-desk-main{margin-left:268px;min-height:100vh;}
+.pgs-desk-body{padding:22px 26px 60px !important;max-width:1240px;}
+
+/* ---------- การ์ด ---------- */
+.pgs-root .pgs-card{
+  border-radius:16px;border:1px solid var(--line);background:#121829;
+  box-shadow:0 10px 28px rgba(0,0,0,.34);color:var(--text);
 }
-.pgs-hero::after {
-  content: "";
-  position: absolute; left: -20%; right: -20%; bottom: -70%; height: 170px;
-  background: radial-gradient(closest-side, rgba(255,203,5,0.22), transparent 70%);
-  pointer-events: none;
+.pgs-root .pgs-statcard{
+  border-radius:14px;border:1px solid var(--line);background:#121829;
+  box-shadow:0 6px 18px rgba(0,0,0,.28);color:var(--text);
 }
-.pgs-hero::before {
-  content: "";
-  position: absolute; inset: 0;
-  background: linear-gradient(120deg, rgba(255,255,255,0.07), transparent 45%);
-  pointer-events: none;
+.pgs-root .pgs-scroll{scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.14) transparent;}
+.pgs-root .pgs-scroll::-webkit-scrollbar{width:7px;height:7px;}
+.pgs-root .pgs-scroll::-webkit-scrollbar-thumb{background:rgba(255,255,255,.13);border-radius:99px;}
+.pgs-root .pgs-sectiontitle{color:var(--muted);font-weight:700;}
+.pgs-root .pgs-btn{border-radius:11px;font-weight:700;}
+.pgs-root .pgs-btn-primary{background:linear-gradient(135deg,#ffd76a,#f5a623);color:#1a1405;box-shadow:0 8px 20px rgba(255,201,60,.24);}
+.pgs-root .pgs-chip{border-radius:999px;background:rgba(255,255,255,.05);border:1px solid var(--line);color:var(--muted);}
+.pgs-root .pgs-chip.active{background:linear-gradient(135deg,#ffd76a,#f5a623);color:#1a1405;border-color:transparent;}
+.pgs-root input,.pgs-root select,.pgs-root textarea{
+  background:rgba(255,255,255,.045);border:1px solid var(--line);color:var(--text);border-radius:11px;
 }
-.pgs-bar-track { height: 6px; border-radius: 99px; background: rgba(255,255,255,0.08); overflow: hidden; }
-.pgs-bar-fill { height: 100%; border-radius: 99px; transition: width .5s cubic-bezier(.22,1,.36,1); }
-.pgs-anim-in { animation: pgs-in .38s cubic-bezier(.22,1,.36,1) both; }
-@keyframes pgs-in { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
-.pgs-dash-sticky { position: sticky; top: 0; z-index: 5; }
-@media (prefers-reduced-motion: reduce) {
-  .pgs-anim-in { animation: none; }
-  .pgs-root * { transition: none !important; }
+.pgs-root input:focus,.pgs-root select:focus,.pgs-root textarea:focus{
+  border-color:rgba(255,201,60,.5);background:rgba(255,255,255,.07);box-shadow:0 0 0 3px rgba(255,201,60,.1);
 }
-@media (min-width: 980px) {
-  .pgs-root { max-width: 1180px !important; }
-  .pgs-panel { max-width: 1180px !important; }
-  .pgs-dash { display: grid !important; grid-template-columns: 1.05fr 0.95fr; gap: 22px; align-items: start; }
-  .pgs-dash > div:nth-child(2) { border-left: 1px solid rgba(255,255,255,0.07); padding-left: 22px; }
-  .pgs-cols { display: grid !important; grid-template-columns: 1fr 1fr; gap: 18px; align-items: start; }
-  .pgs-hero { padding: 22px !important; }
+
+/* ---------- ส่วนประกอบหน้าเดสก์ ---------- */
+.dk-hero{
+  position:relative;overflow:hidden;border-radius:18px;padding:22px;
+  border:1px solid rgba(255,255,255,.1);
+  background:linear-gradient(140deg,rgba(255,201,60,.14) 0%,rgba(91,140,255,.13) 48%,rgba(47,211,154,.13) 100%);
+  box-shadow:0 16px 40px rgba(0,0,0,.42);
+}
+.dk-hero::before{content:"";position:absolute;inset:0;background:linear-gradient(115deg,rgba(255,255,255,.08),transparent 45%);pointer-events:none;}
+.dk-hero>*{position:relative;z-index:1;}
+.dk-label{font-size:11px;color:rgba(255,255,255,.6);letter-spacing:.4px;}
+.dk-num{
+  font-family:'Inter',system-ui,sans-serif;font-weight:800;font-size:40px;line-height:1.05;letter-spacing:-1.6px;
+  background:linear-gradient(120deg,#ffffff 0%,#b9ffe1 50%,#6ff0c0 100%);
+  -webkit-background-clip:text;background-clip:text;color:transparent;
+}
+.dk-num.neg{background:linear-gradient(120deg,#ffd8e0,#ff7d95 55%,#ff4d6d 100%);-webkit-background-clip:text;background-clip:text;}
+.dk-mini{background:rgba(0,0,0,.28);border:1px solid rgba(255,255,255,.08);border-radius:13px;padding:10px 12px;}
+.dk-mini .k{font-size:10px;color:rgba(255,255,255,.55);}
+.dk-mini .v{font-family:'Inter',system-ui,sans-serif;font-weight:800;font-size:15px;margin-top:2px;}
+
+.dk-grid4{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;}
+.dk-grid2{display:grid;grid-template-columns:1.25fr .75fr;gap:16px;align-items:start;}
+.dk-grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;}
+.dk-kpi{border-radius:16px;padding:15px;border:1px solid var(--line);background:#121829;box-shadow:0 8px 22px rgba(0,0,0,.3);transition:transform .18s ease,border-color .18s ease;}
+.dk-kpi:hover{transform:translateY(-2px);border-color:rgba(255,255,255,.16);}
+.dk-kpi-ico{width:32px;height:32px;border-radius:10px;display:grid;place-items:center;margin-bottom:10px;}
+.dk-kpi-k{font-size:11px;color:var(--muted);}
+.dk-kpi-v{font-family:'Inter',system-ui,sans-serif;font-weight:800;font-size:21px;margin-top:3px;letter-spacing:-.6px;}
+.dk-kpi-d{font-size:10.5px;font-weight:700;margin-top:6px;display:inline-flex;align-items:center;gap:3px;}
+
+.dk-panel{border-radius:16px;border:1px solid var(--line);background:#121829;box-shadow:0 10px 28px rgba(0,0,0,.32);padding:16px;}
+.dk-panel-h{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px;}
+.dk-panel-t{font-size:13.5px;font-weight:700;}
+.dk-panel-s{font-size:11px;color:var(--muted);margin-top:2px;}
+
+.dk-seg{display:inline-flex;gap:4px;padding:4px;background:rgba(255,255,255,.045);border:1px solid var(--line);border-radius:12px;}
+.dk-seg button{
+  padding:7px 15px;border:none;border-radius:9px;background:transparent;color:var(--muted);
+  font-size:12px;font-weight:700;font-family:inherit;cursor:pointer;transition:all .18s ease;
+}
+.dk-seg button:hover{color:var(--text);}
+.dk-seg button.on{background:linear-gradient(135deg,#ffd76a,#f5a623);color:#1a1405;box-shadow:0 5px 14px rgba(255,201,60,.26);}
+
+.dk-alert{
+  display:flex;align-items:center;gap:12px;width:100%;text-align:left;cursor:pointer;font-family:inherit;
+  padding:14px;border-radius:16px;border:1px solid rgba(255,201,60,.26);
+  background:linear-gradient(120deg,rgba(255,201,60,.11),rgba(255,201,60,.02));color:var(--text);
+  transition:transform .16s ease,box-shadow .18s ease;
+}
+.dk-alert:hover{transform:translateY(-2px);box-shadow:0 12px 26px rgba(0,0,0,.4);}
+.dk-alert.danger{border-color:rgba(255,92,122,.28);background:linear-gradient(120deg,rgba(255,92,122,.11),rgba(255,92,122,.02));}
+
+.dk-list{display:flex;flex-direction:column;gap:2px;}
+.dk-li{display:flex;align-items:center;gap:11px;padding:10px 0;border-bottom:1px solid rgba(255,255,255,.05);}
+.dk-li:last-child{border-bottom:none;}
+.dk-li-ico{width:34px;height:34px;border-radius:11px;display:grid;place-items:center;flex:none;font-size:16px;}
+.dk-rank{width:22px;height:22px;border-radius:7px;display:grid;place-items:center;font-size:10.5px;font-weight:800;flex:none;}
+
+.dk-tbl{border-radius:14px;border:1px solid var(--line);overflow:hidden;}
+.dk-tr{display:flex;align-items:center;padding:11px 14px;font-size:12px;border-bottom:1px solid rgba(255,255,255,.05);}
+.dk-tr:last-child{border-bottom:none;}
+.dk-tr:nth-child(even){background:rgba(255,255,255,.017);}
+.dk-th{font-size:10px;color:var(--muted);font-weight:600;background:rgba(255,255,255,.03);border-bottom:1px solid rgba(255,255,255,.1);}
+
+/* ---------- มือถือ ---------- */
+@media (max-width:979px){
+  .pgs-desk-main{margin-left:0;}
+  .pgs-top{padding:14px 16px;}
+  .pgs-top-title{font-size:18px;}
+  .pgs-month-nav{display:none;}
+  .pgs-top-menu{display:grid;}
+  .pgs-side{transform:translateX(-100%);transition:transform .25s cubic-bezier(.22,1,.36,1);box-shadow:0 0 60px rgba(0,0,0,.6);}
+  .pgs-side.open{transform:translateX(0);}
+  .pgs-side-close{display:grid;place-items:center;}
+  .dk-grid4{grid-template-columns:repeat(2,1fr);}
+  .dk-grid2{grid-template-columns:1fr;}
+  .dk-grid3{grid-template-columns:1fr;}
+  .dk-num{font-size:32px;}
 }
 `;
+
+function useIsDesk() {
+  const [v, setV] = useState(() => typeof window !== "undefined" && window.matchMedia("(min-width: 980px)").matches);
+  useEffect(() => {
+    const mq = window.matchMedia("(min-width: 980px)");
+    const on = (e) => setV(e.matches);
+    mq.addEventListener("change", on);
+    return () => mq.removeEventListener("change", on);
+  }, []);
+  return v;
+}
+
+function shiftMonthKey(key, delta) {
+  const [y, m] = String(key || "2000-01").split("-").map(Number);
+  const d = new Date(y, m - 1 + delta, 1);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+}
 
 export default function App() {
   const [data, setData] = useState(emptyData());
@@ -134,10 +256,21 @@ export default function App() {
   const [showBackupPrompt, setShowBackupPrompt] = useState(false);
   const [googleSyncing, setGoogleSyncing] = useState(false);
   const [googleStatus, setGoogleStatus] = useState("");
+  const [isDesk, setIsDesk] = useState(false);
+  const [sideOpen, setSideOpen] = useState(false);
+  const [monthKey, setMonthKey] = useState(() => todayStr().slice(0, 7));
   const saveTimer = useRef(null);
   const backupPromptedRef = useRef(false);
   const notifAskedRef = useRef(false);
   const autoSyncTimer = useRef(null);
+
+  useEffect(() => {
+    const mq = window.matchMedia("(min-width: 980px)");
+    const on = (e) => setIsDesk(e.matches);
+    setIsDesk(mq.matches);
+    mq.addEventListener("change", on);
+    return () => mq.removeEventListener("change", on);
+  }, []);
 
   // ---- load ----
   useEffect(() => {
@@ -202,7 +335,6 @@ export default function App() {
     const month = today.slice(0, 7);
     const year = today.slice(0, 4);
 
-    // รายรับ/รายจ่าย นับตาม "วันที่รับเงินจริง" ไม่ใช่วันที่สร้างออเดอร์
     const incomeEntries = allIncomeEntries(data);
     const expenseEntries = allExpenseEntries(data);
 
@@ -424,7 +556,6 @@ export default function App() {
   }
   function quickComplete(order) {
     const price = Number(order.price) || 0;
-    // วันที่รับเงิน = วันที่กดจ่ายจริง (ไม่ใช่วันที่สร้างออเดอร์)
     saveOrder({ ...order, paymentStatus: "paid", paidAmount: price, paidDate: new Date().toISOString() }, false);
   }
   function quickUseHire(order, delta) {
@@ -773,9 +904,9 @@ export default function App() {
 
   if (!loaded) {
     return (
-      <div className="pgs-root" style={{ alignItems: "center", justifyContent: "center" }}>
+      <div className="pgs-root" style={{ alignItems: "center", justifyContent: "center", minHeight: "100vh" }}>
         <GlobalStyle />
-        <style>{BEAUTY_CSS}</style>
+        <style>{NAVY_CSS}</style>
         <div className="pgs-ball" style={{ animation: "pgs-up 1s infinite alternate" }} />
       </div>
     );
@@ -801,88 +932,165 @@ export default function App() {
     ? (data.productCodes || []).some(p => p.code === stockModalProductCode && p.featuredOrder != null)
     : false;
 
+  const ordersNode = (
+    <OrdersTab
+      data={data} custName={custName} accName={accName}
+      initialFilter={ordersInitialFilter}
+      openNew={() => setModal({ type: "order", mode: "add" })}
+      openEdit={(o) => setModal({ type: "order", mode: "edit", item: o })}
+      openReceipt={(o) => setModal({ type: "receipt", item: o })}
+      onQuickComplete={quickComplete} onQuickCancel={promptCancelOrder}
+      onQuickTrade={quickSetTradeStatus} onQuickUse={quickUseHire} onQuickHireStatus={quickSetHireStatus}
+    />
+  );
+
+  const deskContent = () => {
+    switch (tab) {
+      case "orders": return ordersNode;
+      case "customers": return (
+        <CustomersTab
+          data={data}
+          openNew={() => setModal({ type: "customer", mode: "add" })}
+          openEdit={(c) => setModal({ type: "customer", mode: "edit", item: c })}
+          openDetail={(c) => setDetail({ type: "customer", item: c })}
+          back={() => setTab("dashboard")}
+        />
+      );
+      case "accounts": return (
+        <AccountsTab
+          data={data} stats={stats}
+          openNew={() => setModal({ type: "account", mode: "add" })}
+          openDetail={(a) => setDetail({ type: "account", item: a })}
+          onMoveAccount={moveAccount}
+          openCodeSearch={() => setModal({ type: "codesearch" })}
+          back={() => setTab("dashboard")}
+        />
+      );
+      case "finance": return (
+        <FinanceTab data={data} stats={stats} custName={custName} accName={accName} openNew={() => setModal({ type: "tx", mode: "add" })} back={() => setTab("dashboard")} onDeleteManual={deleteManualTx} onDeleteInvestment={deleteInvestment} openDetail={(d) => setDetail(d)} />
+      );
+      case "reports": return (
+        <ReportsTab data={data} custName={custName} accName={accName} back={() => setTab("dashboard")} hideTitle={isDesk} monthKey={monthKey} />
+      );
+      case "settings": return (
+        <SettingsTab
+          data={data} setData={setData} onBackup={exportBackup} onRestore={restoreBackup} onExportExcel={exportExcel} onExportPDF={exportPDF}
+          showToast={showToast} back={() => setTab("dashboard")}
+          googleSyncing={googleSyncing} googleStatus={googleStatus}
+          onConnectGoogle={connectGoogle} onSyncNow={() => runSync()} onDisconnectGoogle={disconnectGoogleAccount}
+          openTrash={() => setModal({ type: "trash" })}
+        />
+      );
+      default: return (
+        <Dashboard
+          data={data} stats={stats} custName={custName} accName={accName} goTab={navigateTab}
+          openDetail={(d) => setDetail(d)}
+          onGoTrade={() => { setOrdersInitialFilter("sell_pokemon"); setTab("orders"); }}
+          monthKey={monthKey}
+        />
+      );
+    }
+  };
+
   return (
     <div className="pgs-root">
       <GlobalStyle />
-      <style>{BEAUTY_CSS}</style>
-      <Header data={data} onMore={() => setMoreOpen(true)} />
-      <div className="pgs-scroll">
-        {tab === "dashboard" && (
-          <Dashboard
-            data={data} stats={stats} custName={custName} accName={accName} goTab={navigateTab}
-            openDetail={(d) => setDetail(d)}
-            onGoTrade={() => { setOrdersInitialFilter("sell_pokemon"); setTab("orders"); }}
-          />
-        )}
-        {tab === "orders" && (
-          <OrdersTab
-            data={data} custName={custName} accName={accName}
-            initialFilter={ordersInitialFilter}
-            openNew={() => setModal({ type: "order", mode: "add" })}
-            openEdit={(o) => setModal({ type: "order", mode: "edit", item: o })}
-            openReceipt={(o) => setModal({ type: "receipt", item: o })}
-            onQuickComplete={quickComplete} onQuickCancel={promptCancelOrder}
-            onQuickTrade={quickSetTradeStatus} onQuickUse={quickUseHire} onQuickHireStatus={quickSetHireStatus}
-          />
-        )}
-      </div>
-      {moreOpen && (
-        <MoreSheet
-          onClose={() => setMoreOpen(false)}
-          go={(t) => {
-            setMoreOpen(false);
-            if (t === "trash") { setModal({ type: "trash" }); return; }
-            if (t === "featured") { setModal({ type: "featured" }); return; }
-            navigateTab(t);
-          }}
-        />
-      )}
-      {tab === "customers" && (
-        <div className="pgs-panel pgs-scroll" style={{ position: "fixed", inset: "60px 0 74px 0", maxWidth: 430, margin: "0 auto", background: "var(--bg)", zIndex: 40 }}>
-          <CustomersTab
-            data={data}
-            openNew={() => setModal({ type: "customer", mode: "add" })}
-            openEdit={(c) => setModal({ type: "customer", mode: "edit", item: c })}
-            openDetail={(c) => setDetail({ type: "customer", item: c })}
-            back={() => setTab("dashboard")}
-          />
-        </div>
-      )}
-      {tab === "accounts" && (
-        <div className="pgs-panel pgs-scroll" style={{ position: "fixed", inset: "60px 0 74px 0", maxWidth: 430, margin: "0 auto", background: "var(--bg)", zIndex: 40 }}>
-          <AccountsTab
-            data={data} stats={stats}
-            openNew={() => setModal({ type: "account", mode: "add" })}
-            openDetail={(a) => setDetail({ type: "account", item: a })}
-            onMoveAccount={moveAccount}
-            openCodeSearch={() => setModal({ type: "codesearch" })}
-            back={() => setTab("dashboard")}
-          />
-        </div>
-      )}
-      {tab === "finance" && (
-        <div className="pgs-panel pgs-scroll" style={{ position: "fixed", inset: "60px 0 74px 0", maxWidth: 430, margin: "0 auto", background: "var(--bg)", zIndex: 40 }}>
-          <FinanceTab data={data} stats={stats} custName={custName} accName={accName} openNew={() => setModal({ type: "tx", mode: "add" })} back={() => setTab("dashboard")} onDeleteManual={deleteManualTx} onDeleteInvestment={deleteInvestment} openDetail={(d) => setDetail(d)} />
-        </div>
-      )}
-      {tab === "reports" && (
-        <div className="pgs-panel pgs-scroll" style={{ position: "fixed", inset: "60px 0 74px 0", maxWidth: 430, margin: "0 auto", background: "var(--bg)", zIndex: 40 }}>
-          <ReportsTab data={data} custName={custName} accName={accName} back={() => setTab("dashboard")} />
-        </div>
-      )}
-      {tab === "settings" && (
-        <div className="pgs-panel pgs-scroll" style={{ position: "fixed", inset: "60px 0 74px 0", maxWidth: 430, margin: "0 auto", background: "var(--bg)", zIndex: 40 }}>
-          <SettingsTab
-            data={data} setData={setData} onBackup={exportBackup} onRestore={restoreBackup} onExportExcel={exportExcel} onExportPDF={exportPDF}
-            showToast={showToast} back={() => setTab("dashboard")}
-            googleSyncing={googleSyncing} googleStatus={googleStatus}
-            onConnectGoogle={connectGoogle} onSyncNow={() => runSync()} onDisconnectGoogle={disconnectGoogleAccount}
-            openTrash={() => setModal({ type: "trash" })}
-          />
-        </div>
-      )}
+      <style>{NAVY_CSS}</style>
 
-      <BottomNav tab={tab} setTab={navigateTab} onMore={() => setMoreOpen(true)} />
+      {isDesk ? (
+        <div className="pgs-desk">
+          <Sidebar
+            tab={tab} go={navigateTab} data={data} stats={stats}
+            open={sideOpen} onClose={() => setSideOpen(false)}
+            onTrash={() => setModal({ type: "trash" })}
+            onFeatured={() => setModal({ type: "featured" })}
+          />
+          <div className="pgs-desk-main">
+            <TopBar
+              title={TITLES[tab] || "หน้าหลัก"}
+              sub={data.settings.shopName}
+              monthKey={monthKey}
+              onPrevMonth={() => setMonthKey(k => shiftMonthKey(k, -1))}
+              onNextMonth={() => setMonthKey(k => shiftMonthKey(k, 1))}
+              onMenu={() => setSideOpen(true)}
+              onBackup={() => setTab("settings")}
+              logo={data.settings.logoDataUrl}
+            />
+            <div className="pgs-scroll pgs-desk-body">{deskContent()}</div>
+          </div>
+        </div>
+      ) : (
+        <>
+          <Header data={data} onMore={() => setMoreOpen(true)} />
+          <div className="pgs-scroll">
+            {tab === "dashboard" && (
+              <Dashboard
+                data={data} stats={stats} custName={custName} accName={accName} goTab={navigateTab}
+                openDetail={(d) => setDetail(d)}
+                onGoTrade={() => { setOrdersInitialFilter("sell_pokemon"); setTab("orders"); }}
+                monthKey={monthKey}
+              />
+            )}
+            {tab === "orders" && ordersNode}
+          </div>
+          {moreOpen && (
+            <MoreSheet
+              onClose={() => setMoreOpen(false)}
+              go={(t) => {
+                setMoreOpen(false);
+                if (t === "trash") { setModal({ type: "trash" }); return; }
+                if (t === "featured") { setModal({ type: "featured" }); return; }
+                navigateTab(t);
+              }}
+            />
+          )}
+          {tab === "customers" && (
+            <div className="pgs-panel pgs-scroll" style={{ position: "fixed", inset: "60px 0 74px 0", maxWidth: 430, margin: "0 auto", background: "var(--bg)", zIndex: 40 }}>
+              <CustomersTab
+                data={data}
+                openNew={() => setModal({ type: "customer", mode: "add" })}
+                openEdit={(c) => setModal({ type: "customer", mode: "edit", item: c })}
+                openDetail={(c) => setDetail({ type: "customer", item: c })}
+                back={() => setTab("dashboard")}
+              />
+            </div>
+          )}
+          {tab === "accounts" && (
+            <div className="pgs-panel pgs-scroll" style={{ position: "fixed", inset: "60px 0 74px 0", maxWidth: 430, margin: "0 auto", background: "var(--bg)", zIndex: 40 }}>
+              <AccountsTab
+                data={data} stats={stats}
+                openNew={() => setModal({ type: "account", mode: "add" })}
+                openDetail={(a) => setDetail({ type: "account", item: a })}
+                onMoveAccount={moveAccount}
+                openCodeSearch={() => setModal({ type: "codesearch" })}
+                back={() => setTab("dashboard")}
+              />
+            </div>
+          )}
+          {tab === "finance" && (
+            <div className="pgs-panel pgs-scroll" style={{ position: "fixed", inset: "60px 0 74px 0", maxWidth: 430, margin: "0 auto", background: "var(--bg)", zIndex: 40 }}>
+              <FinanceTab data={data} stats={stats} custName={custName} accName={accName} openNew={() => setModal({ type: "tx", mode: "add" })} back={() => setTab("dashboard")} onDeleteManual={deleteManualTx} onDeleteInvestment={deleteInvestment} openDetail={(d) => setDetail(d)} />
+            </div>
+          )}
+          {tab === "reports" && (
+            <div className="pgs-panel pgs-scroll" style={{ position: "fixed", inset: "60px 0 74px 0", maxWidth: 430, margin: "0 auto", background: "var(--bg)", zIndex: 40 }}>
+              <ReportsTab data={data} custName={custName} accName={accName} back={() => setTab("dashboard")} monthKey={monthKey} />
+            </div>
+          )}
+          {tab === "settings" && (
+            <div className="pgs-panel pgs-scroll" style={{ position: "fixed", inset: "60px 0 74px 0", maxWidth: 430, margin: "0 auto", background: "var(--bg)", zIndex: 40 }}>
+              <SettingsTab
+                data={data} setData={setData} onBackup={exportBackup} onRestore={restoreBackup} onExportExcel={exportExcel} onExportPDF={exportPDF}
+                showToast={showToast} back={() => setTab("dashboard")}
+                googleSyncing={googleSyncing} googleStatus={googleStatus}
+                onConnectGoogle={connectGoogle} onSyncNow={() => runSync()} onDisconnectGoogle={disconnectGoogleAccount}
+                openTrash={() => setModal({ type: "trash" })}
+              />
+            </div>
+          )}
+          <BottomNav tab={tab} setTab={navigateTab} onMore={() => setMoreOpen(true)} />
+        </>
+      )}
 
       {modal?.type === "order" && (
         <OrderModal
