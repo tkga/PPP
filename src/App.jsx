@@ -117,6 +117,17 @@ html,body{background:#070b16;}
 .pgs-desk-main{margin-left:268px;min-height:100vh;}
 .pgs-desk-body{padding:22px 26px 60px !important;max-width:1240px;}
 
+/* ---------- กันล้นแนวนอน ---------- */
+html,body{overflow-x:hidden;max-width:100vw;}
+.pgs-root{overflow-x:hidden !important;}
+.pgs-desk-main{width:calc(100% - 268px);max-width:calc(100% - 268px);overflow-x:hidden;}
+.pgs-desk-body{overflow-x:hidden;max-width:100%;}
+.pgs-desk-body>*{max-width:100%;min-width:0;}
+.pgs-desk-body *{min-width:0;}
+.pgs-desk-body .pgs-card,.pgs-desk-body .dk-panel{max-width:100% !important;}
+.pgs-desk-body table{max-width:100%;}
+.pgs-desk-body img{max-width:100%;}
+
 /* ---------- การ์ด ---------- */
 .pgs-root .pgs-card{
   border-radius:16px;border:1px solid var(--line);background:#121829;
@@ -205,6 +216,16 @@ html,body{background:#070b16;}
 .dk-tr:nth-child(even){background:rgba(255,255,255,.017);}
 .dk-th{font-size:10px;color:var(--muted);font-weight:600;background:rgba(255,255,255,.03);border-bottom:1px solid rgba(255,255,255,.1);}
 
+/* ---------- จอกว้าง: เต็มความกว้าง + ซ่อนปุ่มย้อนกลับ ---------- */
+@media (min-width:980px){
+  .pgs-desk-body .pgs-panel{
+    position:static !important;inset:auto !important;max-width:none !important;
+    width:100% !important;margin:0 !important;background:transparent !important;
+  }
+  .pgs-desk-body button:has(> svg.lucide-arrow-left),
+  .pgs-desk-body button:has(> svg.lucide-chevron-left){display:none !important;}
+}
+
 /* ---------- มือถือ ---------- */
 @media (max-width:979px){
   .pgs-desk-main{margin-left:0;}
@@ -221,17 +242,6 @@ html,body{background:#070b16;}
   .dk-num{font-size:32px;}
 }
 `;
-
-function useIsDesk() {
-  const [v, setV] = useState(() => typeof window !== "undefined" && window.matchMedia("(min-width: 980px)").matches);
-  useEffect(() => {
-    const mq = window.matchMedia("(min-width: 980px)");
-    const on = (e) => setV(e.matches);
-    mq.addEventListener("change", on);
-    return () => mq.removeEventListener("change", on);
-  }, []);
-  return v;
-}
 
 function shiftMonthKey(key, delta) {
   const [y, m] = String(key || "2000-01").split("-").map(Number);
@@ -967,7 +977,14 @@ export default function App() {
         />
       );
       case "finance": return (
-        <FinanceTab data={data} stats={stats} custName={custName} accName={accName} openNew={() => setModal({ type: "tx", mode: "add" })} back={() => setTab("dashboard")} onDeleteManual={deleteManualTx} onDeleteInvestment={deleteInvestment} openDetail={(d) => setDetail(d)} />
+        <FinanceTab
+          data={data} stats={stats} custName={custName} accName={accName}
+          openNew={() => setModal({ type: "tx", mode: "add" })}
+          back={() => setTab("dashboard")}
+          onDeleteManual={deleteManualTx} onDeleteInvestment={deleteInvestment}
+          openDetail={(d) => setDetail(d)}
+          hideTitle={isDesk} monthKey={monthKey}
+        />
       );
       case "reports": return (
         <ReportsTab data={data} custName={custName} accName={accName} back={() => setTab("dashboard")} hideTitle={isDesk} monthKey={monthKey} />
@@ -1069,7 +1086,14 @@ export default function App() {
           )}
           {tab === "finance" && (
             <div className="pgs-panel pgs-scroll" style={{ position: "fixed", inset: "60px 0 74px 0", maxWidth: 430, margin: "0 auto", background: "var(--bg)", zIndex: 40 }}>
-              <FinanceTab data={data} stats={stats} custName={custName} accName={accName} openNew={() => setModal({ type: "tx", mode: "add" })} back={() => setTab("dashboard")} onDeleteManual={deleteManualTx} onDeleteInvestment={deleteInvestment} openDetail={(d) => setDetail(d)} />
+              <FinanceTab
+                data={data} stats={stats} custName={custName} accName={accName}
+                openNew={() => setModal({ type: "tx", mode: "add" })}
+                back={() => setTab("dashboard")}
+                onDeleteManual={deleteManualTx} onDeleteInvestment={deleteInvestment}
+                openDetail={(d) => setDetail(d)}
+                monthKey={monthKey}
+              />
             </div>
           )}
           {tab === "reports" && (
