@@ -2,6 +2,7 @@ import { useState, useEffect, useRef, useMemo, useCallback } from "react";
 import {
   Download,
   AlertTriangle,
+  NotebookPen,
 } from "lucide-react";
 import * as XLSX from "xlsx";
 import { idbStorage, migrateFromLocalStorage } from "./idb.js";
@@ -34,6 +35,7 @@ import StockModal from "./components/StockModal.jsx";
 import CodeSearchModal from "./components/CodeSearchModal.jsx";
 import FeaturedModal from "./components/FeaturedModal.jsx";
 import FinanceTab from "./components/FinanceTab.jsx";
+import LedgerTab from "./components/LedgerTab.jsx";
 import TxModal from "./components/TxModal.jsx";
 import TrashModal from "./components/TrashModal.jsx";
 import ReportsTab from "./components/ReportsTab.jsx";
@@ -45,6 +47,7 @@ const TITLES = {
   customers: "ลูกค้า",
   accounts: "ไอดีเกม",
   finance: "การเงิน",
+  ledger: "บันทึก",
   reports: "รายงาน",
   settings: "ตั้งค่า",
 };
@@ -117,16 +120,23 @@ html,body{background:#070b16;}
 .pgs-desk-main{margin-left:268px;min-height:100vh;}
 .pgs-desk-body{padding:22px 26px 60px !important;max-width:1240px;}
 
-/* ---------- กันล้นแนวนอน ---------- */
-html,body{overflow-x:hidden;max-width:100vw;}
-.pgs-root{overflow-x:hidden !important;}
-.pgs-desk-main{width:calc(100% - 268px);max-width:calc(100% - 268px);overflow-x:hidden;}
-.pgs-desk-body{overflow-x:hidden;max-width:100%;}
-.pgs-desk-body>*{max-width:100%;min-width:0;}
-.pgs-desk-body *{min-width:0;}
-.pgs-desk-body .pgs-card,.pgs-desk-body .dk-panel{max-width:100% !important;}
-.pgs-desk-body table{max-width:100%;}
-.pgs-desk-body img{max-width:100%;}
+/* ---------- กันล้นแนวนอน + ชดเชย sidebar ---------- */
+html,body{overflow-x:hidden !important;max-width:100%;}
+.pgs-root{overflow-x:clip !important;}
+@media (min-width:980px){
+  .pgs-root{align-items:stretch !important;}
+  .pgs-desk{width:100% !important;max-width:none !important;margin:0 !important;padding:0 !important;overflow-x:hidden;}
+  .pgs-desk-main{
+    margin-left:268px !important;
+    width:calc(100vw - 268px) !important;
+    max-width:calc(100vw - 268px) !important;
+    overflow-x:hidden !important;
+  }
+  .pgs-desk-body{padding-left:26px !important;padding-right:26px !important;max-width:100% !important;overflow-x:hidden !important;}
+  .pgs-desk-body>*{max-width:100% !important;}
+  .pgs-desk-body .pgs-card,.pgs-desk-body .dk-panel,.pgs-desk-body .dk-tbl{max-width:100% !important;}
+  .pgs-desk-body table,.pgs-desk-body img{max-width:100%;}
+}
 
 /* ---------- การ์ด ---------- */
 .pgs-root .pgs-card{
@@ -143,14 +153,17 @@ html,body{overflow-x:hidden;max-width:100vw;}
 .pgs-root .pgs-sectiontitle{color:var(--muted);font-weight:700;}
 .pgs-root .pgs-btn{border-radius:11px;font-weight:700;}
 .pgs-root .pgs-btn-primary{background:linear-gradient(135deg,#ffd76a,#f5a623);color:#1a1405;box-shadow:0 8px 20px rgba(255,201,60,.24);}
+.pgs-root .pgs-btn-outline{background:rgba(255,255,255,.05);border:1px solid var(--line);color:var(--text);}
+.pgs-root .pgs-btn-danger{background:linear-gradient(135deg,#ff8da3,#ff4d6d);color:#fff;border:none;}
 .pgs-root .pgs-chip{border-radius:999px;background:rgba(255,255,255,.05);border:1px solid var(--line);color:var(--muted);}
 .pgs-root .pgs-chip.active{background:linear-gradient(135deg,#ffd76a,#f5a623);color:#1a1405;border-color:transparent;}
-.pgs-root input,.pgs-root select,.pgs-root textarea{
+.pgs-root .pgs-input,.pgs-root .pgs-select,.pgs-root input,.pgs-root select,.pgs-root textarea{
   background:rgba(255,255,255,.045);border:1px solid var(--line);color:var(--text);border-radius:11px;
 }
 .pgs-root input:focus,.pgs-root select:focus,.pgs-root textarea:focus{
   border-color:rgba(255,201,60,.5);background:rgba(255,255,255,.07);box-shadow:0 0 0 3px rgba(255,201,60,.1);
 }
+.pgs-root .pgs-label{color:var(--muted);}
 
 /* ---------- ส่วนประกอบหน้าเดสก์ ---------- */
 .dk-hero{
@@ -216,6 +229,44 @@ html,body{overflow-x:hidden;max-width:100vw;}
 .dk-tr:nth-child(even){background:rgba(255,255,255,.017);}
 .dk-th{font-size:10px;color:var(--muted);font-weight:600;background:rgba(255,255,255,.03);border-bottom:1px solid rgba(255,255,255,.1);}
 
+/* ---------- ออเดอร์: 2 คอลัมน์ ---------- */
+.dk-orders{display:grid;grid-template-columns:270px 1fr;gap:18px;align-items:start;}
+.dk-orders-side{position:sticky;top:96px;}
+.dk-filters{display:flex;flex-wrap:wrap;gap:6px;}
+
+/* ---------- สมุดรายรับรายจ่าย ---------- */
+.dk-tiles{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;}
+.dk-tile{
+  display:flex;align-items:center;gap:9px;padding:11px 12px;border-radius:14px;
+  border:1px solid var(--line);background:#121829;color:var(--text);cursor:pointer;
+  font-family:inherit;font-size:12px;font-weight:600;text-align:left;
+  transition:transform .16s ease,border-color .16s ease,background .16s ease;
+}
+.dk-tile:hover{transform:translateY(-2px);border-color:rgba(255,255,255,.18);}
+.dk-tile.on{border-color:rgba(255,201,60,.5);background:rgba(255,201,60,.1);}
+.dk-tile-ico{width:30px;height:30px;border-radius:9px;display:grid;place-items:center;background:rgba(255,255,255,.06);font-size:15px;flex:none;}
+.dk-tile-add{border-style:dashed;color:var(--muted);justify-content:center;}
+
+.dk-big{
+  border-radius:18px;border:1px solid var(--line);background:#121829;padding:20px;
+  box-shadow:0 12px 34px rgba(0,0,0,.34);
+}
+.dk-big-k{font-size:11.5px;color:var(--muted);}
+.dk-big-v{font-family:'Inter',system-ui,sans-serif;font-weight:800;font-size:34px;letter-spacing:-1.4px;margin-top:4px;}
+.dk-big-v.out{color:var(--red);}
+.dk-big-v.in{color:var(--green);}
+
+.dk-amount{font-family:'Inter',system-ui,sans-serif;font-weight:800;font-variant-numeric:tabular-nums;}
+
+/* ---------- ปุ่มลอยมือถือ ---------- */
+.pgs-fab{
+  position:fixed;right:16px;bottom:92px;z-index:45;
+  display:none;align-items:center;gap:7px;padding:11px 16px;border-radius:999px;
+  background:linear-gradient(135deg,#ffd76a,#f5a623);color:#1a1405;border:none;
+  font-size:12.5px;font-weight:800;font-family:inherit;cursor:pointer;
+  box-shadow:0 10px 26px rgba(255,201,60,.32);
+}
+
 /* ---------- จอกว้าง: เต็มความกว้าง + ซ่อนปุ่มย้อนกลับ ---------- */
 @media (min-width:980px){
   .pgs-desk-body .pgs-panel{
@@ -239,7 +290,11 @@ html,body{overflow-x:hidden;max-width:100vw;}
   .dk-grid4{grid-template-columns:repeat(2,1fr);}
   .dk-grid2{grid-template-columns:1fr;}
   .dk-grid3{grid-template-columns:1fr;}
+  .dk-orders{grid-template-columns:1fr;}
+  .dk-orders-side{position:static;}
+  .dk-tiles{grid-template-columns:repeat(3,1fr);}
   .dk-num{font-size:32px;}
+  .pgs-fab{display:flex;}
 }
 `;
 
@@ -892,7 +947,7 @@ export default function App() {
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(ordersSheet), "Orders");
     const custSheet = data.customers.map(c => ({ ชื่อในเกม: c.name, ไอดีในเกมทั้งหมด: (c.gameIds || []).map(g => g.value).filter(Boolean).join(", "), Facebook: c.facebook || "", หมายเหตุ: c.note || "" }));
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(custSheet), "Customers");
-    const accSheet = data.gameAccounts.map(a => ({ ชื่อไอดี: a.name, จำนวนรายการสต๊อก: (a.stock || []).length, หมายเหตุ: a.note || "" }));
+    const accSheet = data.gameAccounts.map(a => ({ ชื่นไอดี: a.name, จำนวนรายการสต๊อก: (a.stock || []).length, หมายเหตุ: a.note || "" }));
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(accSheet), "GameAccounts");
     const stockRows = [];
     data.gameAccounts.forEach(a => (a.stock || []).forEach(s => stockRows.push({
@@ -951,12 +1006,25 @@ export default function App() {
       openReceipt={(o) => setModal({ type: "receipt", item: o })}
       onQuickComplete={quickComplete} onQuickCancel={promptCancelOrder}
       onQuickTrade={quickSetTradeStatus} onQuickUse={quickUseHire} onQuickHireStatus={quickSetHireStatus}
+      hideTitle={isDesk}
+    />
+  );
+
+  const ledgerNode = (
+    <LedgerTab
+      data={data} setData={setData}
+      onSaveManual={saveManualTx} onDeleteManual={deleteManualTx}
+      onSaveInvestment={saveInvestment} onDeleteInvestment={deleteInvestment}
+      accName={accName}
+      back={() => setTab("dashboard")}
+      hideTitle={isDesk} monthKey={monthKey}
     />
   );
 
   const deskContent = () => {
     switch (tab) {
       case "orders": return ordersNode;
+      case "ledger": return ledgerNode;
       case "customers": return (
         <CustomersTab
           data={data}
@@ -1096,6 +1164,11 @@ export default function App() {
               />
             </div>
           )}
+          {tab === "ledger" && (
+            <div className="pgs-panel pgs-scroll" style={{ position: "fixed", inset: "60px 0 74px 0", maxWidth: 430, margin: "0 auto", background: "var(--bg)", zIndex: 40 }}>
+              {ledgerNode}
+            </div>
+          )}
           {tab === "reports" && (
             <div className="pgs-panel pgs-scroll" style={{ position: "fixed", inset: "60px 0 74px 0", maxWidth: 430, margin: "0 auto", background: "var(--bg)", zIndex: 40 }}>
               <ReportsTab data={data} custName={custName} accName={accName} back={() => setTab("dashboard")} monthKey={monthKey} />
@@ -1113,6 +1186,11 @@ export default function App() {
             </div>
           )}
           <BottomNav tab={tab} setTab={navigateTab} onMore={() => setMoreOpen(true)} />
+          {tab !== "ledger" && (
+            <button className="pgs-fab" onClick={() => setTab("ledger")}>
+              <NotebookPen size={16} /> บันทึก
+            </button>
+          )}
         </>
       )}
 
