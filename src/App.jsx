@@ -6,14 +6,11 @@ import {
 import * as XLSX from "xlsx";
 import { idbStorage, migrateFromLocalStorage } from "./idb.js";
 
-// IndexedDB-backed storage — same { get(key)/set(key,value) } shape the app
-// always used, but with a much higher quota than localStorage so a year's
-// worth of orders with attached slip photos doesn't silently stop saving.
-// See src/idb.js for why this replaced the old localStorage wrapper.
 const storage = idbStorage;
 import { requestAccessToken, disconnectGoogle, fetchGoogleProfile, ensureSpreadsheet, ensureDriveFolder, syncAll } from "./googleSync.js";
 import { STORAGE_KEY, ORDER_TYPES, PAYMENT_STATUS, TRADE_STATUS, HIRE_STATUS, INVEST_TYPES, POKEMON_VARIANTS, HIRE_MODES } from "./constants.js";
 import { emptyData, genId, orderCodeFromCounter, todayStr, daysBetween, clamp0, applyAppIcon, orderBalance, migrateData, adjustStock, updateStockPrice, pushTrash, pushStockMovement, ensureProductCode, toggleFeatured, applyFeaturedOrder } from "./utils.js";
+import { reconcilePayments, allIncomeEntries, allExpenseEntries } from "./payments.js";
 import GlobalStyle from "./GlobalStyle.jsx";
 import Modal from "./components/Modal.jsx";
 import LockScreen from "./components/LockScreen.jsx";
@@ -41,6 +38,17 @@ import TrashModal from "./components/TrashModal.jsx";
 import ReportsTab from "./components/ReportsTab.jsx";
 import SettingsTab from "./components/SettingsTab.jsx";
 
+// เลย์เอาต์จอกว้าง (คอม/แท็บเล็ต) — ให้ใช้งานง่ายขึ้น
+const DESKTOP_CSS = `
+@media (min-width: 980px) {
+  .pgs-root { max-width: 1180px !important; }
+  .pgs-panel { max-width: 1180px !important; }
+  .pgs-dash { display: grid !important; grid-template-columns: 1.05fr 0.95fr; gap: 22px; align-items: start; }
+  .pgs-dash > div:nth-child(2) { border-left: 1px solid rgba(255,255,255,0.07); padding-left: 22px; }
+  .pgs-cols { display: grid !important; grid-template-columns: 1fr 1fr; gap: 18px; align-items: start; }
+}
+`;
+
 export default function App() {
   const [data, setData] = useState(emptyData());
   const [loaded, setLoaded] = useState(false);
@@ -50,8 +58,6 @@ export default function App() {
   const [toast, setToast] = useState(null);
   const [detail, setDetail] = useState(null);
   const [ordersInitialFilter, setOrdersInitialFilter] = useState("all");
-  // ไปหน้าแท็บทั่วไป — ถ้าปลายทางคือ "orders" ให้รีเซ็ต filter เป็น "ทั้งหมด" เสมอ
-  // (ยกเว้นตอนมาจาก DueSoonModal ที่ตั้งใจส่ง filter เฉพาะเจาะจงมาเอง จะไม่ผ่านฟังก์ชันนี้)
   const navigateTab = (t) => {
     if (t === "orders") setOrdersInitialFilter("all");
     setTab(t);
@@ -69,14 +75,13 @@ export default function App() {
   useEffect(() => {
     (async () => {
       try {
-        await migrateFromLocalStorage(STORAGE_KEY); // one-time: old localStorage data -> IndexedDB
+        await migrateFromLocalStorage(STORAGE_KEY);
         const res = await storage.get(STORAGE_KEY);
         if (res && res.value) {
           const parsed = JSON.parse(res.value);
           setData(migrateData(parsed));
         }
       } catch (e) {
-        // no existing data yet
       } finally {
         setLoaded(true);
       }
@@ -97,9 +102,7 @@ export default function App() {
     return () => clearTimeout(saveTimer.current);
   }, [data, loaded]);
 
-  // ---- auto-sync to Google Sheets/Drive (debounced) — this is the "automatic cloud backup" ----
-  // Fires a while after the user stops editing so a burst of changes (e.g. filling
-  // out one order) becomes a single sync instead of one per keystroke.
+  // ---- auto-sync to Google Sheets/Drive (debounced) ----
   useEffect(() => {
     if (!loaded) return;
     if (data.settings.pin && !unlocked) return;
@@ -113,7 +116,7 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data, loaded, unlocked]);
 
-  // ---- keep favicon / home-screen icon in sync with the uploaded shop logo ----
+  // ---- keep favicon / home-screen icon in sync ----
   useEffect(() => {
     if (!loaded) return;
     applyAppIcon(data.settings.logoDataUrl, data.settings.shopName);
@@ -131,15 +134,11 @@ export default function App() {
     const month = today.slice(0, 7);
     const year = today.slice(0, 4);
 
-    const incomeEntries = [
-      ...orders.filter(o => o.paymentStatus === "paid").map(o => ({ date: (o.paidDate || o.createdAt).slice(0, 10), amount: Number(o.price) || 0 })),
-      ...orders.filter(o => o.paymentStatus === "partial").map(o => ({ date: (o.paidDate || o.createdAt).slice(0, 10), amount: Number(o.paidAmount) || 0 })),
-      ...data.manualTx.filter(t => t.type === "income").map(t => ({ date: t.date, amount: Number(t.amount) || 0 })),
-    ];
-    const expenseEntries = [
-      ...data.investmentHistory.map(h => ({ date: h.date, amount: Number(h.amount) || 0 })),
-      ...data.manualTx.filter(t => t.type === "expense").map(t => ({ date: t.date, amount: Number(t.amount) || 0 })),
-    ];
+    // รายรับ/รายจ่าย นับตาม "วันที่รับเงินจริง" ไม่ใช่วันที่สร้างออเดอร์
+    // (ลูกค้ามาจ่ายส่วนที่ค้างคนละเดือน -> เงินเข้าเดือนที่มาจ่าย)
+    const incomeEntries = allIncomeEntries(data);
+    const expenseEntries = allExpenseEntries(data);
+
     const sumBy = (arr, prefix) => arr.filter(e => e.date && e.date.startsWith(prefix)).reduce((s, e) => s + e.amount, 0);
 
     const incomeToday = sumBy(incomeEntries, today);
@@ -153,7 +152,6 @@ export default function App() {
       + data.manualTx.filter(t => t.type === "expense" && t.accountId).reduce((s, t) => s + (Number(t.amount) || 0), 0);
     const investByAccount = {};
     data.investmentHistory.forEach(h => { investByAccount[h.accountId] = (investByAccount[h.accountId] || 0) + (Number(h.amount) || 0); });
-    // รายการ "อื่นๆ" ที่เป็นรายจ่ายและผูกกับไอดีเกม ก็ถือเป็นเงินลงทุนของไอดีนั้นด้วย (เช่น ค่าธรรมเนียม/ค่าใช้จ่ายอื่นที่จ่ายเพื่อไอดีนี้)
     data.manualTx.filter(t => t.type === "expense" && t.accountId).forEach(t => { investByAccount[t.accountId] = (investByAccount[t.accountId] || 0) + (Number(t.amount) || 0); });
 
     const pendingPayment = orders.filter(o => o.paymentStatus === "pending" || o.paymentStatus === "partial").length;
@@ -171,7 +169,6 @@ export default function App() {
       });
     });
 
-    // appointments / hit-rounds coming due (or overdue) within the next 7 days
     const dueSoonItems = [];
     orders.forEach(o => {
       if (o.appointmentDate && o.tradeStatus !== "traded") {
@@ -205,10 +202,10 @@ export default function App() {
   const custName = (id) => data.customers.find(c => c.id === id)?.name || "-";
   const accName = (id) => data.gameAccounts.find(a => a.id === id)?.name || "-";
 
-  // ---- prominent backup reminder: pop up right when the app opens (not just a quiet dashboard card) ----
+  // ---- prominent backup reminder ----
   useEffect(() => {
     if (!loaded) return;
-    if (data.settings.pin && !unlocked) return; // wait until the user is actually in the app
+    if (data.settings.pin && !unlocked) return;
     if (backupPromptedRef.current) return;
     backupPromptedRef.current = true;
     const days = data.settings.lastBackupAt ? daysBetween(data.settings.lastBackupAt, new Date().toISOString()) : null;
@@ -216,7 +213,7 @@ export default function App() {
     if (needs) setShowBackupPrompt(true);
   }, [loaded, unlocked, data.settings.pin]);
 
-  // ---- ask for notification permission once the user is in the app ----
+  // ---- ask for notification permission once ----
   useEffect(() => {
     if (!loaded) return;
     if (data.settings.pin && !unlocked) return;
@@ -226,7 +223,7 @@ export default function App() {
     if (Notification.permission === "default") Notification.requestPermission();
   }, [loaded, unlocked, data.settings.pin]);
 
-  // ---- notify 1 day (or same-day) before a boss/invite round, appointment, or 3-hearts trade comes due ----
+  // ---- notify before a round/appointment/3-hearts comes due ----
   useEffect(() => {
     if (!loaded) return;
     if (data.settings.pin && !unlocked) return;
@@ -242,19 +239,19 @@ export default function App() {
       const label = it.kind === "round" ? "รอบตี" : "นัดหมาย/ทำ 3 ใจ";
       const name = custName(it.customerId);
       const body = it.remain === 0 ? `${label} ของ ${name} ถึงกำหนดวันนี้` : `${label} ของ ${name} ถึงกำหนดพรุ่งนี้`;
-      try { new Notification(data.settings.shopName || "Pokémon GO Shop", { body, tag: `${it.orderId}-${it.kind}` }); } catch { /* ignore */ }
+      try { new Notification(data.settings.shopName || "Pokémon GO Shop", { body, tag: `${it.orderId}-${it.kind}` }); } catch { }
     });
-    try { window.localStorage.setItem(notifiedKey, JSON.stringify([...notifiedIds, ...toNotify.map(it => `${it.orderId}-${it.kind}-${it.date}`)])); } catch { /* ignore */ }
+    try { window.localStorage.setItem(notifiedKey, JSON.stringify([...notifiedIds, ...toNotify.map(it => `${it.orderId}-${it.kind}-${it.date}`)])); } catch { }
   }, [loaded, unlocked, data.settings.pin, stats.dueSoonItems]);
 
-  // ---- register the service worker so the app keeps working offline ----
+  // ---- register service worker ----
   useEffect(() => {
     if ("serviceWorker" in navigator) {
-      navigator.serviceWorker.register("./sw.js").catch(() => { /* ignore — offline support just won't be available */ });
+      navigator.serviceWorker.register("./sw.js").catch(() => { });
     }
   }, []);
 
-  // ---- auto-purge trash items older than 30 days (runs once per load) ----
+  // ---- auto-purge trash older than 30 days ----
   useEffect(() => {
     if (!loaded) return;
     setData(d => {
@@ -275,8 +272,6 @@ export default function App() {
     });
     showToast(item._isNew ? "เพิ่มลูกค้าแล้ว" : "บันทึกแล้ว");
   }
-  // deletes are soft: the record moves to `trash` (restorable) instead of being dropped immediately.
-  // Trash items older than 30 days are auto-purged for real — see the effect near the top of this component.
   function deleteCustomer(id) {
     setData(d => {
       const item = d.customers.find(c => c.id === id);
@@ -300,7 +295,6 @@ export default function App() {
     });
     showToast("ย้ายไอดีไปถังขยะแล้ว (กู้คืนได้ในตั้งค่า)");
   }
-  // สลับตำแหน่งไอดีเกม (เลื่อนขึ้น/ลง) ในรายการ — ให้ผู้ใช้จัดลำดับการแสดงผลเองได้ตามใจ
   function moveAccount(id, direction) {
     setData(d => {
       const idx = d.gameAccounts.findIndex(a => a.id === id);
@@ -317,12 +311,9 @@ export default function App() {
       let orders;
       let gameAccounts = d.gameAccounts;
       let stockMovements = d.stockMovements;
-      // อัปเดตราคาสินค้าในสต๊อกให้ตรงกับราคาต่อตัวที่เพิ่งกรอกในออเดอร์นี้เสมอ (ไม่ว่าจะเป็นออเดอร์ใหม่/แก้ไข
-      // หรือออเดอร์ที่ถูกยกเลิกอยู่ก็ตาม) เพื่อให้หน้า catalog ของลูกค้าเห็นราคาล่าสุดที่ตั้งไว้จริง
       if (item.type === "sell_pokemon" && item.stockItemId && Number(item.unitPrice) > 0) {
         gameAccounts = updateStockPrice(gameAccounts, item.sourceAccountId, item.stockItemId, item.unitPrice);
       }
-      // logs a movement AFTER gameAccounts already reflects the change, so resultQty is accurate
       const logMove = (accountId, stockItemId, delta, reason) => {
         if (!accountId || !stockItemId || !delta) return;
         const acc = gameAccounts.find(a => a.id === accountId);
@@ -336,6 +327,7 @@ export default function App() {
         const n = (d.counters.order || 0) + 1;
         counters = { ...d.counters, order: n };
         item.code = orderCodeFromCounter(n);
+        item = reconcilePayments(null, item);
         orders = [item, ...d.orders];
         if (!item.cancelled && item.type === "sell_pokemon" && item.stockItemId) {
           const delta = -clamp0(item.quantity);
@@ -344,8 +336,8 @@ export default function App() {
         }
       } else {
         const old = d.orders.find(o => o.id === item.id);
+        item = reconcilePayments(old, item);
         orders = d.orders.map(o => o.id === item.id ? item : o);
-        // only reconcile stock when the order stays "active" through the edit; cancel/restore handle stock separately
         if (old && !old.cancelled && !item.cancelled) {
           if (old.type === "sell_pokemon" && old.stockItemId) {
             const delta = clamp0(old.quantity);
@@ -365,7 +357,8 @@ export default function App() {
   }
   function quickComplete(order) {
     const price = Number(order.price) || 0;
-    saveOrder({ ...order, paymentStatus: "paid", paidAmount: price, paidDate: order.paidDate || new Date().toISOString() }, false);
+    // วันที่รับเงิน = วันที่กดจ่ายจริง (ไม่ใช่วันที่สร้างออเดอร์)
+    saveOrder({ ...order, paymentStatus: "paid", paidAmount: price, paidDate: new Date().toISOString() }, false);
   }
   function quickUseHire(order, delta) {
     const total = clamp0(order.hireTotal);
@@ -392,7 +385,7 @@ export default function App() {
         gameAccounts = adjustStock(gameAccounts, order.sourceAccountId, order.stockItemId, delta);
         const acc = gameAccounts.find(a => a.id === order.sourceAccountId);
         const stockItem = acc?.stock?.find(s => s.id === order.stockItemId);
-        stockMovements = pushStockMovement(stockMovements, {
+        stockMovements = pushStockMovement(d.stockMovements, {
           accountId: order.sourceAccountId, accountName: acc?.name || "", stockItemId: order.stockItemId,
           pokemonName: order.pokemonName || "", delta, resultQty: stockItem ? stockItem.quantity : null,
           reason: "ยกเลิกออเดอร์ (คืนสต๊อก)", refOrderCode: order.code,
@@ -407,10 +400,9 @@ export default function App() {
     });
     showToast("ยกเลิกออเดอร์แล้ว");
   }
-  // used by quick "ยกเลิก" buttons outside the order form — asks the reason first via a native prompt
   function promptCancelOrder(id) {
     const reason = window.prompt("ยกเลิกออเดอร์นี้เพราะอะไร?");
-    if (reason === null) return; // user pressed cancel on the prompt itself — abort, don't cancel the order
+    if (reason === null) return;
     cancelOrder(id, reason);
   }
   function restoreOrder(id) {
@@ -424,7 +416,7 @@ export default function App() {
         gameAccounts = adjustStock(gameAccounts, order.sourceAccountId, order.stockItemId, delta);
         const acc = gameAccounts.find(a => a.id === order.sourceAccountId);
         const stockItem = acc?.stock?.find(s => s.id === order.stockItemId);
-        stockMovements = pushStockMovement(stockMovements, {
+        stockMovements = pushStockMovement(d.stockMovements, {
           accountId: order.sourceAccountId, accountName: acc?.name || "", stockItemId: order.stockItemId,
           pokemonName: order.pokemonName || "", delta, resultQty: stockItem ? stockItem.quantity : null,
           reason: "กู้คืนออเดอร์ (ตัดสต๊อกใหม่)", refOrderCode: order.code,
@@ -435,7 +427,6 @@ export default function App() {
     });
     showToast("กู้คืนออเดอร์แล้ว");
   }
-  // permanent-looking delete, but really moves to trash (restorable within 30 days) — see restoreFromTrash
   function deleteOrder(id) {
     setData(d => {
       const order = d.orders.find(o => o.id === id);
@@ -447,7 +438,7 @@ export default function App() {
         gameAccounts = adjustStock(gameAccounts, order.sourceAccountId, order.stockItemId, delta);
         const acc = gameAccounts.find(a => a.id === order.sourceAccountId);
         const stockItem = acc?.stock?.find(s => s.id === order.stockItemId);
-        stockMovements = pushStockMovement(stockMovements, {
+        stockMovements = pushStockMovement(d.stockMovements, {
           accountId: order.sourceAccountId, accountName: acc?.name || "", stockItemId: order.stockItemId,
           pokemonName: order.pokemonName || "", delta, resultQty: stockItem ? stockItem.quantity : null,
           reason: "ลบออเดอร์ (คืนสต๊อก)", refOrderCode: order.code,
@@ -482,8 +473,6 @@ export default function App() {
           });
         }
       }
-      // รหัสสินค้า (เช่น A014) ผูกกับ "ชื่อ+ประเภท" ไม่ใช่ไอดีนี้โดยเฉพาะ — ถ้าชื่อ+ประเภทนี้เคยมีรหัส
-      // อยู่แล้ว (จากไอดีอื่นหรือของเดิม) ใช้รหัสเดิมซ้ำ ถ้ายังไม่เคยมีจะสร้างรหัสใหม่ให้ตรงนี้เลย
       const variantKey = (item.variants && item.variants[0]) || "normal";
       const { code, productCodes, counters } = ensureProductCode(d, item.name, variantKey);
       const itemWithCode = { ...item, productCode: code };
@@ -520,17 +509,13 @@ export default function App() {
     });
     showToast("ย้ายสต๊อกไปถังขยะแล้ว (กู้คืนได้ในตั้งค่า)");
   }
-  // สลับสถานะ "สินค้าแนะนำ" ของรหัสสินค้าหนึ่งตัว (เปิด/ปิด) — ผูกกับรหัสสินค้า (ชื่อ+ประเภท) ไม่ใช่
-  // หน่วยสต๊อกในไอดีใดไอดีหนึ่ง เพราะฉะนั้นมีผลกับของชนิดนี้ทุกไอดีที่มีพร้อมกัน ทำงานทันที ไม่ต้องรอกดบันทึกฟอร์มสต๊อก
   function toggleFeaturedStock(productCode) {
     if (!productCode) return;
     setData(d => ({ ...d, productCodes: toggleFeatured(d.productCodes, productCode) }));
   }
-  // จัดลำดับสินค้าแนะนำใหม่ทั้งชุด (จากการลากในเมนู "สินค้าแนะนำ") — orderedCodes คือลำดับรหัสสินค้าใหม่ทั้งหมด
   function reorderFeatured(orderedCodes) {
     setData(d => ({ ...d, productCodes: applyFeaturedOrder(d.productCodes, orderedCodes) }));
   }
-  // ---------- trash bin: restore / permanently delete ----------
   function restoreFromTrash(trashId) {
     setData(d => {
       const entry = d.trash.find(t => t.id === trashId);
@@ -545,7 +530,7 @@ export default function App() {
       if (entry.type === "stock") {
         const accountId = entry.meta?.accountId;
         const accExists = d.gameAccounts.some(a => a.id === accountId);
-        if (!accExists) return d; // guarded in the UI too — restore is disabled if the account is gone
+        if (!accExists) return d;
         const item = entry.payload;
         const stockMovements = pushStockMovement(d.stockMovements, {
           accountId, accountName: entry.meta?.accountName || "", stockItemId: item.id, pokemonName: item.name || "",
@@ -561,7 +546,6 @@ export default function App() {
         const order = entry.payload;
         let gameAccounts = d.gameAccounts;
         let stockMovements = d.stockMovements;
-        // only re-deduct stock if it's still an active sale and the stock item still exists
         if (!order.cancelled && order.type === "sell_pokemon" && order.stockItemId) {
           const acc = gameAccounts.find(a => a.id === order.sourceAccountId);
           const stockItem = acc?.stock?.find(s => s.id === order.stockItemId);
@@ -569,7 +553,7 @@ export default function App() {
             const delta = -clamp0(order.quantity);
             gameAccounts = adjustStock(gameAccounts, order.sourceAccountId, order.stockItemId, delta);
             const newQty = clamp0(stockItem.quantity) + delta;
-            stockMovements = pushStockMovement(stockMovements, {
+            stockMovements = pushStockMovement(d.stockMovements, {
               accountId: order.sourceAccountId, accountName: acc?.name || "", stockItemId: order.stockItemId,
               pokemonName: order.pokemonName || "", delta, resultQty: clamp0(newQty), reason: "กู้คืนออเดอร์จากถังขยะ (ตัดสต๊อกใหม่)", refOrderCode: order.code,
             });
@@ -581,7 +565,6 @@ export default function App() {
     });
     showToast("กู้คืนแล้ว");
   }
-  // removes one item from the trash for real — cannot be undone
   function purgeTrash(trashId) {
     setData(d => ({ ...d, trash: d.trash.filter(t => t.id !== trashId) }));
     showToast("ลบถาวรแล้ว ไม่สามารถกู้คืนได้อีก");
@@ -671,17 +654,11 @@ export default function App() {
     setGoogleStatus("");
     showToast("ยกเลิกการเชื่อมต่อ Google แล้ว (ข้อมูลใน Sheet เดิมยังอยู่)");
   }
-
-  // used by LockScreen's "ลืม PIN?" -> security question flow — the data already lives in this
-  // browser's localStorage, so a correct answer just needs to swap the PIN, nothing else changes.
   function resetPinByAnswer(newPin) {
     setData(d => ({ ...d, settings: { ...d.settings, pin: newPin } }));
     setUnlocked(true);
     showToast("ตั้ง PIN ใหม่แล้ว");
   }
-  // used by LockScreen's "ลืม PIN?" flow — restores data from an uploaded backup
-  // file and applies a freshly-chosen PIN (or removes the lock), without ever
-  // touching the rest of localStorage.
   function recoverFromBackup(parsed, chosenPin) {
     const migrated = migrateData(parsed);
     migrated.settings.pin = chosenPin || "";
@@ -751,9 +728,6 @@ export default function App() {
     );
   }
 
-  // สถานะ "แนะนำ" ของสต๊อกชิ้นที่กำลังเปิดใน StockModal — เช็คจาก data.productCodes สด ๆ (ไม่ใช่ snapshot
-  // ตอนเปิด modal) เพื่อให้ปุ่มอัปเดตทันทีหลังกด toggle โดยไม่ต้องปิด-เปิด modal ใหม่ อิงตาม "รหัสสินค้า"
-  // ของหน่วยสต๊อกนี้ (ผูกกับชื่อ+ประเภท ไม่ใช่ตัวไอดีนี้โดยเฉพาะ — ดูคอมเมนต์ที่ toggleFeatured ใน utils.js)
   const stockModalProductCode = modal?.type === "stock" && modal.mode === "edit" && modal.item ? modal.item.productCode : null;
   const stockModalIsFeatured = stockModalProductCode
     ? (data.productCodes || []).some(p => p.code === stockModalProductCode && p.featuredOrder != null)
@@ -762,6 +736,7 @@ export default function App() {
   return (
     <div className="pgs-root">
       <GlobalStyle />
+      <style>{DESKTOP_CSS}</style>
       <Header data={data} onMore={() => setMoreOpen(true)} />
       <div className="pgs-scroll">
         {tab === "dashboard" && (
@@ -788,17 +763,14 @@ export default function App() {
           onClose={() => setMoreOpen(false)}
           go={(t) => {
             setMoreOpen(false);
-            // "ถังขยะ" ไม่ใช่แท็บ (ไม่มี tab === "trash" ใน render ด้านบน) แต่เป็น modal เดียวกับที่
-            // SettingsTab เปิดผ่าน openTrash — เลยจัดการเป็นกรณีพิเศษตรงนี้แทนการ setTab
             if (t === "trash") { setModal({ type: "trash" }); return; }
-            // "สินค้าแนะนำ" ก็ไม่ใช่แท็บเหมือนกัน (จัดการข้ามทุกไอดี) เลยเปิดเป็น modal แบบเดียวกับถังขยะ
             if (t === "featured") { setModal({ type: "featured" }); return; }
             navigateTab(t);
           }}
         />
       )}
       {tab === "customers" && (
-        <div className="pgs-scroll" style={{ position: "fixed", inset: "60px 0 74px 0", maxWidth: 430, margin: "0 auto", background: "var(--bg)", zIndex: 40 }}>
+        <div className="pgs-panel pgs-scroll" style={{ position: "fixed", inset: "60px 0 74px 0", maxWidth: 430, margin: "0 auto", background: "var(--bg)", zIndex: 40 }}>
           <CustomersTab
             data={data}
             openNew={() => setModal({ type: "customer", mode: "add" })}
@@ -809,7 +781,7 @@ export default function App() {
         </div>
       )}
       {tab === "accounts" && (
-        <div className="pgs-scroll" style={{ position: "fixed", inset: "60px 0 74px 0", maxWidth: 430, margin: "0 auto", background: "var(--bg)", zIndex: 40 }}>
+        <div className="pgs-panel pgs-scroll" style={{ position: "fixed", inset: "60px 0 74px 0", maxWidth: 430, margin: "0 auto", background: "var(--bg)", zIndex: 40 }}>
           <AccountsTab
             data={data} stats={stats}
             openNew={() => setModal({ type: "account", mode: "add" })}
@@ -821,17 +793,17 @@ export default function App() {
         </div>
       )}
       {tab === "finance" && (
-        <div className="pgs-scroll" style={{ position: "fixed", inset: "60px 0 74px 0", maxWidth: 430, margin: "0 auto", background: "var(--bg)", zIndex: 40 }}>
+        <div className="pgs-panel pgs-scroll" style={{ position: "fixed", inset: "60px 0 74px 0", maxWidth: 430, margin: "0 auto", background: "var(--bg)", zIndex: 40 }}>
           <FinanceTab data={data} stats={stats} custName={custName} accName={accName} openNew={() => setModal({ type: "tx", mode: "add" })} back={() => setTab("dashboard")} onDeleteManual={deleteManualTx} onDeleteInvestment={deleteInvestment} openDetail={(d) => setDetail(d)} />
         </div>
       )}
       {tab === "reports" && (
-        <div className="pgs-scroll" style={{ position: "fixed", inset: "60px 0 74px 0", maxWidth: 430, margin: "0 auto", background: "var(--bg)", zIndex: 40 }}>
+        <div className="pgs-panel pgs-scroll" style={{ position: "fixed", inset: "60px 0 74px 0", maxWidth: 430, margin: "0 auto", background: "var(--bg)", zIndex: 40 }}>
           <ReportsTab data={data} custName={custName} accName={accName} back={() => setTab("dashboard")} />
         </div>
       )}
       {tab === "settings" && (
-        <div className="pgs-scroll" style={{ position: "fixed", inset: "60px 0 74px 0", maxWidth: 430, margin: "0 auto", background: "var(--bg)", zIndex: 40 }}>
+        <div className="pgs-panel pgs-scroll" style={{ position: "fixed", inset: "60px 0 74px 0", maxWidth: 430, margin: "0 auto", background: "var(--bg)", zIndex: 40 }}>
           <SettingsTab
             data={data} setData={setData} onBackup={exportBackup} onRestore={restoreBackup} onExportExcel={exportExcel} onExportPDF={exportPDF}
             showToast={showToast} back={() => setTab("dashboard")}
