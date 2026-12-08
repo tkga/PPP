@@ -1,7 +1,7 @@
 import { useState, useMemo } from "react";
 import {
   Package, ChevronRight, TrendingUp, TrendingDown, Download, Clock, Coins, AlertTriangle,
-  CalendarDays, Wallet, ArrowUpRight, ArrowDownRight, Sparkles,
+  CalendarDays, Wallet, ArrowUpRight, ArrowDownRight,
 } from "lucide-react";
 import { ORDER_TYPES } from "../constants.js";
 import { fmtMoney, daysBetween, todayStr } from "../utils.js";
