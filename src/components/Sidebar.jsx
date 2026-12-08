@@ -1,6 +1,6 @@
 import {
   Home, ClipboardList, Users, Gamepad2, Wallet, BarChart3, Settings,
-  Trash2, Star, ChevronLeft, ChevronRight, Menu, X, Download,
+  Trash2, Star, ChevronLeft, ChevronRight, Menu, X, Download, NotebookPen,
 } from "lucide-react";
 
 const NAV = [
@@ -9,6 +9,7 @@ const NAV = [
   { key: "customers", label: "ลูกค้า", icon: Users },
   { key: "accounts", label: "ไอดีเกม", icon: Gamepad2 },
   { key: "finance", label: "การเงิน", icon: Wallet },
+  { key: "ledger", label: "บันทึก", icon: NotebookPen },
   { key: "reports", label: "รายงาน", icon: BarChart3 },
   { key: "settings", label: "ตั้งค่า", icon: Settings },
 ];
